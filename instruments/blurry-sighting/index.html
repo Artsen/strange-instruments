@@ -93,6 +93,158 @@ footer{padding:0 max(16px,4vw) 28px;color:var(--dim);font-size:13px}
 <footer>Nothing leaves your device. Photos are processed in the page and kept only until you close it.</footer>
 <script>
 {
+// Built from shared lib/ modules: random, frame, image-input, generation-loss, save. Edit src/blurry-sighting/, then run node build.mjs.
+// ---- lib/random.js ----
+// Seeded randomness, so the same seed always gives the same picture.
+
+// mulberry32: a small, fast seeded generator returning floats in [0, 1).
+function rng(seed) {
+  let a = seed | 0;
+  return () => {
+    a = (a + 0x6d2b79f5) | 0;
+    let t = Math.imul(a ^ (a >>> 15), 1 | a);
+    t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
+    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+  };
+}
+
+// Stateless hash of a pixel position and seed, in [0, 1). Same inputs, same value,
+// in any order, which keeps grain from reshuffling when other settings change.
+function hash(x, y, seed) {
+  let h = (Math.imul(x, 374761393) + Math.imul(y, 668265263) + Math.imul(seed, 2246822519)) | 0;
+  h = Math.imul(h ^ (h >>> 13), 1274126177);
+  h ^= h >>> 16;
+  return (h >>> 0) / 4294967296;
+}
+
+// Roughly Gaussian grain value centred on 0 (about -1.5 to 1.5), from three hashes.
+function grain(x, y, seed) {
+  return hash(x, y, seed) + hash(x, y, seed + 1) + hash(x, y, seed + 2) - 1.5;
+}
+
+// ---- lib/frame.js ----
+// Framing math for camera-style instruments. Pure functions, no DOM.
+
+// The source rectangle to crop from a sw x sh image so it fills an output of the
+// given aspect (width / height), zoomed in `zoom` times, aimed at (fx, fy) in 0..1.
+// The aim point is clamped so the crop never leaves the image.
+function cropToAspect(sw, sh, aspect, zoom = 1, fx = 0.5, fy = 0.5) {
+  let w = sw, h = sw / aspect;
+  if (h > sh) { h = sh; w = sh * aspect; }
+  const z = Math.max(1, zoom);
+  w /= z; h /= z;
+  const cx = Math.min(Math.max(fx * sw, w / 2), sw - w / 2);
+  const cy = Math.min(Math.max(fy * sh, h / 2), sh - h / 2);
+  return { x: cx - w / 2, y: cy - h / 2, w, h };
+}
+
+// Scale (w, h) down so its longer side is at most maxSide. Never scales up.
+function fitWithin(w, h, maxSide) {
+  const s = Math.min(1, maxSide / Math.max(w, h));
+  return { w: Math.round(w * s), h: Math.round(h * s), scale: s };
+}
+
+// ---- lib/image-input.js ----
+// Open a picked or dropped image file as a canvas, rotated the way the camera held it,
+// and no larger than maxSide on its longer side. Browser only.
+
+async function decodeBlob(blob) {
+  if (window.createImageBitmap) return createImageBitmap(blob);
+  const url = URL.createObjectURL(blob);
+  const img = new Image();
+  img.src = url;
+  try { await img.decode(); } finally { URL.revokeObjectURL(url); }
+  return img;
+}
+
+async function loadImageFile(file, maxSide = 2400) {
+  let bmp;
+  try { bmp = await createImageBitmap(file, { imageOrientation: 'from-image' }); }
+  catch { bmp = await decodeBlob(file); }
+  const s = Math.min(1, maxSide / Math.max(bmp.width, bmp.height));
+  const c = document.createElement('canvas');
+  c.width = Math.round(bmp.width * s);
+  c.height = Math.round(bmp.height * s);
+  c.getContext('2d').drawImage(bmp, 0, 0, c.width, c.height);
+  return c;
+}
+
+// ---- lib/generation-loss.js ----
+// JPEG generation loss: save and reopen a canvas as JPEG several times, with a
+// slight shrink on alternate passes, the way a picture degrades as it gets
+// re-shared. Browser only. Uses decodeBlob from image-input.js.
+
+const canvasToBlob = (c, type, q) => new Promise(res => c.toBlob(res, type, q));
+
+// passes: how many re-saves. quality: base JPEG quality (0..1).
+// random: a seeded rng() so the same seed degrades the same way.
+// isStale: return true to stop early (a newer render started). Returns false if stopped.
+async function generationLoss(canvas, { passes, quality, random, isStale = () => false }) {
+  const g = canvas.getContext('2d');
+  const W = canvas.width, H = canvas.height;
+  for (let i = 0; i < passes; i++) {
+    const q = Math.max(0.25, quality - 0.04 * (i % 3) - random() * 0.05);
+    const shrink = i % 2 ? 1 - 0.02 - random() * 0.03 : 1;
+    const blob = await canvasToBlob(canvas, 'image/jpeg', q);
+    if (isStale()) return false;
+    const bmp = await decodeBlob(blob);
+    if (isStale()) return false;
+    g.clearRect(0, 0, W, H);
+    if (shrink < 1) {
+      const t = document.createElement('canvas');
+      t.width = Math.round(W * shrink);
+      t.height = Math.round(H * shrink);
+      t.getContext('2d').drawImage(bmp, 0, 0, t.width, t.height);
+      g.drawImage(t, 0, 0, W, H);
+    } else {
+      g.drawImage(bmp, 0, 0);
+    }
+  }
+  return true;
+}
+
+// ---- lib/save.js ----
+// Saving an exported file. Inside a Claude artifact this uses the downloads
+// capability; on an ordinary web page (Cloudflare Pages) it uses a plain download
+// link. Either way, failures come back as a sentence to show the viewer.
+
+// Keep only characters that are safe in a file name.
+function safeFilename(name) {
+  return String(name).replace(/[^\w.-]+/g, '-').replace(/-+/g, '-').replace(/^-|-$/g, '').slice(0, 120) || 'export';
+}
+
+function createSaver() {
+  const inArtifact = !!(typeof window !== 'undefined' && window.claude && window.claude.use);
+  let dl = null, ready = !inArtifact;
+  if (inArtifact) {
+    window.claude.use('downloads').then(d => { dl = d; }, () => { dl = null; }).finally(() => { ready = true; });
+  }
+  // Resolves to a message for the viewer.
+  async function save(filename, blob) {
+    const name = safeFilename(filename);
+    if (!inArtifact) {
+      const a = document.createElement('a');
+      a.href = URL.createObjectURL(blob);
+      a.download = name;
+      document.body.appendChild(a);
+      a.click();
+      a.remove();
+      setTimeout(() => URL.revokeObjectURL(a.href), 4000);
+      return 'Saved.';
+    }
+    if (!ready) return 'Getting saving ready. Try again in a moment.';
+    if (!dl) return 'Saving files is not available in this view. Long-press the picture (or right-click) and save the image.';
+    try { await dl.save({ filename: name, data: blob }); return 'Saved.'; }
+    catch (err) {
+      const c = err && err.code;
+      if (c === 'declined') return 'Not saved.';
+      if (c === 'rate_limited') return 'One save at a time. Try again in a moment.';
+      return 'Saving is not available here. Long-press the picture (or right-click) and save the image.';
+    }
+  }
+  return { save };
+}
+// ---- end lib ----
 const $=id=>document.getElementById(id);
 const PRESETS={
   trail:{name:'Trail cam',w:1280,h:720,mono:1,tint:[.93,1,.9],sat:0,lift:.04,clip:0,block:1,vig:.35,q:.62,digital:1,
@@ -117,7 +269,7 @@ const SL=[
   ['zoom','Zoom',1,6,.05,v=>v.toFixed(1)+'×']
 ];
 const S={preset:'trail',fx:.56,fy:.5,seed:7,...PRESETS.trail.d};
-let src=null,srcIsSample=true,lastBlob=null,token=0,timer=0;
+let src=null,lastBlob=null,token=0,timer=0;
 
 /* presets and sliders */
 $('presets').innerHTML=Object.entries(PRESETS).map(([k,p])=>`<button type="button" data-p="${k}" aria-pressed="${k===S.preset}">${p.name}</button>`).join('');
@@ -139,10 +291,6 @@ for(const id of ['stamp','mark','when','cam'])$(id).addEventListener('input',()=
 /* default stamp time: tonight at 3:14 */
 {const d=new Date();d.setHours(3,14,52,0);const p=n=>String(n).padStart(2,'0');
  $('when').value=`${d.getFullYear()}-${p(d.getMonth()+1)}-${p(d.getDate())}T03:14:52`;}
-
-/* seeded helpers */
-function rng(a){return()=>{a|=0;a=a+0x6D2B79F5|0;let t=Math.imul(a^a>>>15,1|a);t=t+Math.imul(t^t>>>7,61|t)^t;return((t^t>>>14)>>>0)/4294967296;};}
-function hash(x,y,s){let h=Math.imul(x,374761393)+Math.imul(y,668265263)+Math.imul(s,2246822519)|0;h=Math.imul(h^h>>>13,1274126177);h^=h>>>16;return(h>>>0)/4294967296;}
 
 /* sample scene */
 function drawSample(){
@@ -170,10 +318,6 @@ function drawSample(){
 
 /* pipeline */
 function mk(w,h){const c=document.createElement('canvas');c.width=w;c.height=h;return c;}
-async function decode(blob){
-  if(window.createImageBitmap)return createImageBitmap(blob);
-  const u=URL.createObjectURL(blob);const i=new Image();i.src=u;await i.decode();URL.revokeObjectURL(u);return i;
-}
 const toBlob=(c,t,q)=>new Promise(res=>c.toBlob(res,t,q));
 
 function stampText(){
@@ -216,16 +360,14 @@ async function render(){
   $('busy').classList.add('on');
   const r=rng(S.seed);
   /* crop to aspect around the aim point */
-  const sw=src.width,sh=src.height,asp=W/H;
-  let cw=sw,ch=sw/asp;if(ch>sh){ch=sh;cw=sh*asp;}cw/=S.zoom;ch/=S.zoom;
-  const cx=Math.min(Math.max(S.fx*sw,cw/2),sw-cw/2),cy=Math.min(Math.max(S.fy*sh,ch/2),sh-ch/2);
+  const asp=W/H,cr=cropToAspect(src.width,src.height,asp,S.zoom,S.fx,S.fy);
   const clean=$('clean');clean.width=W;clean.height=H;
-  const cg=clean.getContext('2d');cg.imageSmoothingQuality='high';cg.drawImage(src,cx-cw/2,cy-ch/2,cw,ch,0,0,W,H);
+  const cg=clean.getContext('2d');cg.imageSmoothingQuality='high';cg.drawImage(src,cr.x,cr.y,cr.w,cr.h,0,0,W,H);
   /* digital zoom: sample at low resolution, then stretch */
   const base=mk(W,H),g=base.getContext('2d');
   const dz=P.digital?1+(S.zoom-1)*.55:1;
   const lw=Math.max(8,Math.round(W/dz)),lh=Math.max(8,Math.round(H/dz));
-  const low=mk(lw,lh);low.getContext('2d').drawImage(src,cx-cw/2,cy-ch/2,cw,ch,0,0,lw,lh);
+  const low=mk(lw,lh);low.getContext('2d').drawImage(src,cr.x,cr.y,cr.w,cr.h,0,0,lw,lh);
   /* missed focus: shrink and grow */
   const f=1+S.focus*9;let cur=low;
   if(S.focus>.01){
@@ -262,7 +404,7 @@ async function render(){
       const vx=x/W-.5,v=1-P.vig*(vx*vx+vy*vy)*2.2;R*=v;G*=v;B*=v;
       const lum=Math.min(1,Math.max(0,.3*R+.59*G+.11*B));
       const bx=(x/blk)|0,by=y;
-      const nz=(hash(bx,by,seed)+hash(bx,by,seed+1)+hash(bx,by,seed+2)-1.5)*gr*(.12+.32*(1-lum));
+      const nz=grain(bx,by,seed)*gr*(.12+.32*(1-lum));
       let cn=0,cn2=0;if(!P.mono){cn=(hash(bx,by,seed+3)-.5)*gr*.12*(1-lum);cn2=(hash(bx,by,seed+4)-.5)*gr*.12*(1-lum);}
       R+=nz+cn;G+=nz;B+=nz+cn2;
       const lf=P.lift;R=lf+R*(1-lf);G=lf+G*(1-lf);B=lf+B*(1-lf);
@@ -276,15 +418,7 @@ async function render(){
   if($('mark').checked){g.save();g.globalAlpha=.42;g.fillStyle='#fff';g.font=`${Math.max(11,Math.round(H*.022))}px "Share Tech Mono",monospace`;
     g.textBaseline='bottom';g.textAlign='left';g.fillText('strange instruments',W*.012,S.preset==='trail'?H*.925:H*.985);g.restore();}
   /* generation loss */
-  for(let i=0;i<S.jpeg;i++){
-    const q=Math.max(.25,P.q-.04*(i%3)-r()*.05);
-    const shrink=i%2?1-.02-r()*.03:1;
-    const blob=await toBlob(base,'image/jpeg',q);if(my!==token)return;
-    const bmp=await decode(blob);if(my!==token)return;
-    g.clearRect(0,0,W,H);
-    if(shrink<1){const t=mk(Math.round(W*shrink),Math.round(H*shrink));t.getContext('2d').drawImage(bmp,0,0,t.width,t.height);g.drawImage(t,0,0,W,H);}
-    else g.drawImage(bmp,0,0);
-  }
+  if(!await generationLoss(base,{passes:S.jpeg,quality:P.q,random:r,isStale:()=>my!==token}))return;
   const out=await toBlob(base,'image/png');if(my!==token)return;
   lastBlob={png:out,canvas:base};
   const old=$('out').src;$('out').src=URL.createObjectURL(out);if(old.startsWith('blob:'))URL.revokeObjectURL(old);
@@ -293,15 +427,12 @@ async function render(){
 function queue(ms=140){clearTimeout(timer);timer=setTimeout(()=>render().catch(e=>{$('busy').classList.remove('on');$('msg').textContent='Something went wrong developing that one. Try another take.';console.error(e);}),ms);}
 
 /* source */
-function useSample(){src=drawSample();srcIsSample=true;S.fx=.56;S.fy=.5;$('srcnote').textContent='Sample scene drawn by the page. Upload your own photo to use it instead.';queue(0);}
+function useSample(){src=drawSample();S.fx=.56;S.fy=.5;$('srcnote').textContent='Sample scene drawn by the page. Upload your own photo to use it instead.';queue(0);}
 $('sample').onclick=useSample;
 $('file').addEventListener('change',async e=>{
   const fl=e.target.files&&e.target.files[0];if(!fl)return;
   try{
-    let bmp;try{bmp=await createImageBitmap(fl,{imageOrientation:'from-image'});}catch{bmp=await decode(fl);}
-    const m=2400,sc=Math.min(1,m/Math.max(bmp.width,bmp.height));
-    const c=mk(Math.round(bmp.width*sc),Math.round(bmp.height*sc));c.getContext('2d').drawImage(bmp,0,0,c.width,c.height);
-    src=c;srcIsSample=false;S.fx=.5;S.fy=.5;$('srcnote').textContent='Your photo. It stays on this device.';$('msg').textContent='';queue(0);
+    src=await loadImageFile(fl,2400);S.fx=.5;S.fy=.5;$('srcnote').textContent='Your photo. It stays on this device.';$('msg').textContent='';queue(0);
   }catch(err){$('msg').textContent='That file could not be opened as a picture. JPEG, PNG or WebP work best.';}
   e.target.value='';
 });
@@ -324,17 +455,12 @@ $('take').onclick=()=>{
  b.addEventListener('keydown',e=>{if(e.key===' '||e.key==='Enter')on(e);});b.addEventListener('keyup',off);}
 
 /* export */
-let dl=null,dlDone=false;
-(async()=>{try{dl=window.claude&&window.claude.use?await window.claude.use('downloads'):null;}catch{dl=null;}
-  dlDone=true;if(!dl){$('msg').textContent='To keep a picture here, long-press it (or right-click) and save the image.';}})();
+const saver=createSaver();
 const stamp=()=>{const s=stampText();return `sighting-${S.preset}-${s.Y}${s.M}${s.D}-${String(S.seed).slice(-4)}`;};
 async function save(kind){
   if(!lastBlob){$('msg').textContent='Still developing. Try again in a moment.';return;}
   const data=kind==='png'?lastBlob.png:await toBlob(lastBlob.canvas,'image/jpeg',.9);
-  if(!dl&&!dlDone){$('msg').textContent='Getting saving ready. Try again in a moment.';return;}
-  if(!dl){$('msg').textContent='Saving files is not available in this view. Long-press the picture (or right-click) and save the image.';return;}
-  try{await dl.save({filename:`${stamp()}.${kind}`,data});$('msg').textContent='Saved.';}
-  catch(err){const c=err&&err.code;$('msg').textContent=c==='declined'?'Not saved.':c==='rate_limited'?'One save at a time. Try again in a moment.':'Saving is not available here. Long-press the picture (or right-click) and save the image.';}
+  $('msg').textContent=await saver.save(`${stamp()}.${kind}`,data);
 }
 $('png').onclick=()=>save('png');$('jpg').onclick=()=>save('jpg');
 

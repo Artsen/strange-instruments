@@ -1,0 +1,322 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Blurry Sighting</title>
+<meta name="claude:search" content="Blurry Sighting turns any photo into a grainy, badly lit piece of creature evidence: trail camera, flip phone, disposable camera, night vision or VHS still. Drag to aim the zoom, tune darkness, flash, motion blur, missed focus, grain and JPEG re-saves, then save a PNG or JPG. A dark field-kit look, like a cryptid photo generator or found-footage filter.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Big+Shoulders+Display:wght@800&family=Inter:wght@400;600&family=Share+Tech+Mono&display=swap" rel="stylesheet">
+<style>
+:root{color-scheme:dark;--bg:#0c110e;--panel:#141b16;--line:#26302a;--ink:#e6ece4;--dim:#9aa79c;--moss:#3f5243;--acc:#e2483d}
+*{box-sizing:border-box;min-width:0}
+html,body{margin:0}
+body{background:var(--bg);color:var(--ink);font:16px/1.5 Inter,system-ui,sans-serif;overflow-x:clip}
+header{display:flex;flex-wrap:wrap;align-items:baseline;gap:6px 16px;padding:18px max(16px,4vw) 10px}
+h1{font:800 clamp(34px,6vw,52px)/1.05 "Big Shoulders Display",Impact,sans-serif;margin:0;letter-spacing:.01em}
+header p{margin:0;color:var(--dim);max-width:60ch}
+main{display:grid;grid-template-columns:minmax(0,1.6fr) minmax(0,1fr);gap:20px;padding:8px max(16px,4vw) 32px;max-width:1400px}
+@media(max-width:860px){main{grid-template-columns:minmax(0,1fr)}}
+.stage{position:relative;background:#050706;border:1px solid var(--line);border-radius:10px;overflow:hidden;touch-action:none;cursor:grab;user-select:none;-webkit-user-select:none}
+.stage img,.stage canvas{display:block;width:100%;height:auto}
+.stage canvas{position:absolute;inset:0;height:100%;object-fit:contain;display:none}
+.stage.cmp canvas{display:block}
+.busy{position:absolute;right:10px;top:10px;font:13px "Share Tech Mono",monospace;background:#000a;color:var(--dim);padding:3px 8px;border-radius:6px;opacity:0;transition:opacity .2s}
+.busy.on{opacity:1}
+.hint{color:var(--dim);font-size:13px;margin:8px 2px 0}
+.bar{display:flex;flex-wrap:wrap;gap:8px;margin-top:12px}
+button,.file{font:600 15px Inter,sans-serif;min-height:44px;padding:0 16px;border-radius:8px;border:1px solid var(--line);background:var(--panel);color:var(--ink);cursor:pointer;display:inline-flex;align-items:center;justify-content:center}
+button:hover,.file:hover{border-color:var(--moss)}
+button:focus-visible,.file:focus-within,input:focus-visible{outline:2px solid var(--acc);outline-offset:2px}
+button.go{background:var(--acc);border-color:var(--acc);color:#fff}
+.file input{position:absolute;width:1px;height:1px;opacity:0}
+aside{background:var(--panel);border:1px solid var(--line);border-radius:10px;padding:16px}
+h2{font:800 22px/1.1 "Big Shoulders Display",Impact,sans-serif;margin:4px 0 10px;letter-spacing:.02em}
+.presets{display:grid;grid-template-columns:repeat(auto-fill,minmax(118px,1fr));gap:6px;margin-bottom:16px}
+.presets button{font-size:14px;padding:0 10px}
+.presets button[aria-pressed=true]{background:var(--moss);border-color:#6f8a73}
+.row{display:grid;grid-template-columns:8.5em minmax(0,1fr) 2.6em;align-items:center;gap:8px;min-height:44px}
+.row label{font-size:14px;color:var(--dim)}
+.row output{font:13px "Share Tech Mono",monospace;text-align:right;color:var(--dim)}
+input[type=range]{width:100%;accent-color:var(--acc);height:28px}
+.txt{display:grid;grid-template-columns:8.5em minmax(0,1fr);align-items:center;gap:8px;min-height:48px}
+.txt label{font-size:14px;color:var(--dim)}
+.txt input[type=text],.txt input[type=datetime-local]{font:16px "Share Tech Mono",monospace;background:#0b100d;color:var(--ink);border:1px solid var(--line);border-radius:6px;padding:8px;min-height:44px;width:100%}
+.chk{display:flex;align-items:center;gap:10px;min-height:44px;font-size:14px;color:var(--dim)}
+.chk input{width:22px;height:22px;accent-color:var(--acc)}
+hr{border:0;border-top:1px solid var(--line);margin:12px 0}
+.msg{min-height:1.4em;font-size:14px;color:var(--dim);margin-top:8px}
+footer{padding:0 max(16px,4vw) 28px;color:var(--dim);font-size:13px}
+@media(prefers-reduced-motion:reduce){.busy{transition:none}}
+</style>
+</head>
+<body>
+<header>
+<h1>Blurry Sighting</h1>
+<p>Any photo becomes evidence nobody can quite trust. Drag the picture to aim the zoom.</p>
+</header>
+<main>
+<section>
+<div class="stage" id="stage">
+<img id="out" alt="Processed sighting photo">
+<canvas id="clean" aria-hidden="true"></canvas>
+<div class="busy" id="busy">developing…</div>
+</div>
+<p class="hint" id="srcnote">Sample scene drawn by the page. Upload your own photo to use it instead.</p>
+<div class="bar">
+<label class="file">Upload photo<input type="file" id="file" accept="image/*"></label>
+<button id="sample" type="button">Sample scene</button>
+<button id="take" type="button">Another take</button>
+<button id="cmp" type="button">Hold to compare</button>
+</div>
+<div class="bar">
+<button id="png" class="go" type="button">Save PNG</button>
+<button id="jpg" type="button">Save JPG</button>
+</div>
+<p class="msg" id="msg" role="status"></p>
+</section>
+<aside>
+<h2>Camera</h2>
+<div class="presets" id="presets"></div>
+<h2>Conditions</h2>
+<div id="sliders"></div>
+<hr>
+<label class="chk"><input type="checkbox" id="stamp" checked> Camera stamp</label>
+<div class="txt"><label for="when">Date and time</label><input type="datetime-local" id="when" step="1"></div>
+<div class="txt"><label for="cam">Camera label</label><input type="text" id="cam" value="CAM 03" maxlength="16"></div>
+<label class="chk"><input type="checkbox" id="mark" checked> Small Strange Instruments mark</label>
+<hr>
+<button id="reset" type="button">Reset this camera</button>
+</aside>
+</main>
+<footer>Nothing leaves your device. Photos are processed in the page and kept only until you close it.</footer>
+<script>
+{
+// @use random frame image-input generation-loss save
+const $=id=>document.getElementById(id);
+const PRESETS={
+  trail:{name:'Trail cam',w:1280,h:720,mono:1,tint:[.93,1,.9],sat:0,lift:.04,clip:0,block:1,vig:.35,q:.62,digital:1,
+    d:{dark:.55,flash:.7,motion:.3,angle:15,focus:.2,grain:.55,jpeg:5,zoom:1.5}},
+  flip:{name:'Flip phone',w:640,h:480,mono:0,tint:[.96,1,1.1],sat:1.35,lift:.02,clip:.25,block:2,vig:.25,q:.5,digital:1,
+    d:{dark:.45,flash:.45,motion:.55,angle:-25,focus:.45,grain:.7,jpeg:8,zoom:2.4}},
+  film:{name:'Disposable',w:1200,h:800,mono:0,tint:[1.08,1,.86],sat:.9,lift:.09,clip:.1,block:1,vig:.45,q:.82,digital:0,
+    d:{dark:.6,flash:.9,motion:.2,angle:5,focus:.25,grain:.45,jpeg:2,zoom:1.2}},
+  nv:{name:'Night vision',w:960,h:720,mono:1,tint:[.55,1,.5],sat:0,lift:.06,clip:.15,block:1,vig:.7,q:.6,digital:1,scan:.12,
+    d:{dark:.35,flash:.55,motion:.35,angle:0,focus:.35,grain:.85,jpeg:4,zoom:1.8}},
+  vhs:{name:'VHS still',w:720,h:480,mono:0,tint:[1,.97,1.05],sat:.75,lift:.07,clip:.12,block:3,vig:.3,q:.66,digital:0,scan:.08,chroma:4,
+    d:{dark:.5,flash:.35,motion:.5,angle:0,focus:.4,grain:.6,jpeg:3,zoom:1.3}}
+};
+const SL=[
+  ['dark','Darkness',0,1,.01,v=>Math.round(v*100)],
+  ['flash','Flash',0,1,.01,v=>Math.round(v*100)],
+  ['motion','Motion blur',0,1,.01,v=>Math.round(v*100)],
+  ['angle','Blur angle',-90,90,1,v=>v+'°'],
+  ['focus','Missed focus',0,1,.01,v=>Math.round(v*100)],
+  ['grain','Grain',0,1,.01,v=>Math.round(v*100)],
+  ['jpeg','Re-saves',0,15,1,v=>v],
+  ['zoom','Zoom',1,6,.05,v=>v.toFixed(1)+'×']
+];
+const S={preset:'trail',fx:.56,fy:.5,seed:7,...PRESETS.trail.d};
+let src=null,lastBlob=null,token=0,timer=0;
+
+/* presets and sliders */
+$('presets').innerHTML=Object.entries(PRESETS).map(([k,p])=>`<button type="button" data-p="${k}" aria-pressed="${k===S.preset}">${p.name}</button>`).join('');
+$('sliders').innerHTML=SL.map(([k,l,a,b,s])=>`<div class="row"><label for="s-${k}">${l}</label><input type="range" id="s-${k}" min="${a}" max="${b}" step="${s}"><output id="o-${k}"></output></div>`).join('');
+function syncUI(){
+  for(const [k,,,,,f] of SL){$('s-'+k).value=S[k];$('o-'+k).textContent=f(+S[k]);}
+  for(const b of $('presets').children)b.setAttribute('aria-pressed',b.dataset.p===S.preset);
+}
+for(const [k,,,,,f] of SL){
+  $('s-'+k).addEventListener('input',e=>{S[k]=+e.target.value;$('o-'+k).textContent=f(S[k]);queue();});
+}
+$('presets').addEventListener('click',e=>{
+  const b=e.target.closest('button');if(!b)return;
+  S.preset=b.dataset.p;Object.assign(S,PRESETS[S.preset].d);syncUI();queue(0);
+});
+$('reset').onclick=()=>{Object.assign(S,PRESETS[S.preset].d);syncUI();queue(0);};
+for(const id of ['stamp','mark','when','cam'])$(id).addEventListener('input',()=>queue());
+
+/* default stamp time: tonight at 3:14 */
+{const d=new Date();d.setHours(3,14,52,0);const p=n=>String(n).padStart(2,'0');
+ $('when').value=`${d.getFullYear()}-${p(d.getMonth()+1)}-${p(d.getDate())}T03:14:52`;}
+
+/* sample scene */
+function drawSample(){
+  const c=document.createElement('canvas');c.width=1600;c.height=1000;const g=c.getContext('2d');const r=rng(42);
+  let gr=g.createLinearGradient(0,0,0,1000);gr.addColorStop(0,'#2a3a30');gr.addColorStop(.55,'#121b16');gr.addColorStop(1,'#07090a');
+  g.fillStyle=gr;g.fillRect(0,0,1600,1000);
+  const layers=[['#3a4a40',18,12,30],['#26332b',12,26,46],['#141c17',8,46,80]];
+  for(const [col,n,w0,w1] of layers){
+    g.fillStyle=col;
+    for(let i=0;i<n;i++){const x=r()*1650-25,w=w0+r()*(w1-w0);g.beginPath();g.moveTo(x,0);g.lineTo(x+w,0);g.lineTo(x+w*1.15,1000);g.lineTo(x-w*.15,1000);g.fill();}
+  }
+  g.fillStyle='#0b0f0c';g.beginPath();g.moveTo(0,760);g.bezierCurveTo(400,700,900,800,1600,730);g.lineTo(1600,1000);g.lineTo(0,1000);g.fill();
+  /* the figure, half behind a trunk */
+  g.save();g.translate(900,770);g.fillStyle='#050706';
+  g.beginPath();g.moveTo(-30,0);g.bezierCurveTo(-60,-120,-80,-260,-55,-360);g.bezierCurveTo(-45,-420,-20,-450,5,-450);
+  g.bezierCurveTo(35,-450,55,-415,60,-360);g.bezierCurveTo(95,-300,90,-150,70,0);g.closePath();g.fill();
+  g.beginPath();g.moveTo(-58,-330);g.bezierCurveTo(-110,-260,-120,-160,-105,-90);g.lineTo(-90,-92);g.bezierCurveTo(-95,-170,-80,-250,-45,-300);g.fill();
+  g.fillStyle='#d9ffd2';g.shadowColor='#d9ffd2';g.shadowBlur=14;
+  g.beginPath();g.arc(-12,-405,4.5,0,7);g.fill();g.beginPath();g.arc(18,-404,4.5,0,7);g.fill();g.restore();
+  g.fillStyle='#101612';g.beginPath();g.moveTo(940,0);g.lineTo(1010,0);g.lineTo(1030,1000);g.lineTo(930,1000);g.fill();
+  const fog=g.createLinearGradient(0,600,0,900);fog.addColorStop(0,'rgba(120,140,128,0)');fog.addColorStop(.6,'rgba(120,140,128,.16)');fog.addColorStop(1,'rgba(120,140,128,0)');
+  g.fillStyle=fog;g.fillRect(0,600,1600,300);
+  return c;
+}
+
+/* pipeline */
+function mk(w,h){const c=document.createElement('canvas');c.width=w;c.height=h;return c;}
+const toBlob=(c,t,q)=>new Promise(res=>c.toBlob(res,t,q));
+
+function stampText(){
+  const v=$('when').value||'2026-12-11T03:14:52';const [d,t]=v.split('T');const [Y,M,D]=d.split('-');const tt=(t||'03:14:52').slice(0,8).padEnd(8,':00');
+  return {Y,M,D,t:tt,cam:($('cam').value||'').toUpperCase()};
+}
+function drawStamp(g,W,H,P,r){
+  const s=stampText(),k=S.preset;g.save();g.textBaseline='middle';
+  const mono=sz=>`${sz}px "Share Tech Mono",monospace`;
+  if(k==='trail'){
+    const bh=Math.round(H*.065);g.fillStyle='#000';g.fillRect(0,H-bh,W,bh);
+    g.fillStyle='#f2f2f2';g.font=mono(Math.round(bh*.62));const y=H-bh/2;
+    const temp=Math.round(28+r()*20);
+    g.textAlign='left';g.fillText(s.cam,bh*.4,y);
+    g.textAlign='center';g.fillText(`◐  ${temp}°F ${Math.round((temp-32)/1.8)}°C`,W*.45,y);
+    g.textAlign='right';g.fillText(`${s.M}/${s.D}/${s.Y} ${s.t}`,W-bh*.4,y);
+  }else if(k==='film'){
+    g.font=`bold ${Math.round(H*.045)}px "Share Tech Mono",monospace`;g.textAlign='right';
+    g.fillStyle='#ff9a2e';g.shadowColor='#ff6a00';g.shadowBlur=H*.012;
+    g.fillText(`'${s.Y.slice(2)}  ${+s.M}  ${+s.D}`,W*.94,H*.9);
+  }else if(k==='flip'){
+    g.font=mono(Math.round(H*.05));g.textAlign='left';g.lineWidth=3;g.strokeStyle='#000';g.fillStyle='#fff';
+    const txt=`${s.M}/${s.D}/${s.Y} ${s.t.slice(0,5)}`;g.strokeText(txt,W*.03,H*.06);g.fillText(txt,W*.03,H*.06);
+  }else if(k==='nv'){
+    g.font=mono(Math.round(H*.045));g.fillStyle='#e9ffe6';g.textAlign='left';
+    g.fillText('● REC',W*.04,H*.07);g.textAlign='right';g.fillText(`IR ${S.zoom.toFixed(1)}X`,W*.96,H*.07);
+    g.textAlign='left';g.fillText(`${s.t}  ${s.cam}`,W*.04,H*.93);
+  }else if(k==='vhs'){
+    g.font=mono(Math.round(H*.06));g.fillStyle='#fff';g.shadowColor='#000';g.shadowBlur=4;g.textAlign='left';
+    g.fillText('PLAY ▶',W*.06,H*.09);g.textAlign='right';g.fillText('SP',W*.94,H*.09);
+    const mon=['JAN','FEB','MAR','APR','MAY','JUN','JUL','AUG','SEP','OCT','NOV','DEC'][(+s.M||1)-1];
+    let [hh,mm]=s.t.split(':');hh=+hh;const ap=hh<12?'AM':'PM';hh=hh%12||12;
+    g.textAlign='left';g.fillText(`${mon}.${+s.D} ${s.Y}`,W*.06,H*.9);g.textAlign='right';g.fillText(`${hh}:${mm} ${ap}`,W*.94,H*.9);
+  }
+  g.restore();
+}
+
+async function render(){
+  if(!src)return;const my=++token;const P=PRESETS[S.preset];const W=P.w,H=P.h;
+  $('busy').classList.add('on');
+  const r=rng(S.seed);
+  /* crop to aspect around the aim point */
+  const asp=W/H,cr=cropToAspect(src.width,src.height,asp,S.zoom,S.fx,S.fy);
+  const clean=$('clean');clean.width=W;clean.height=H;
+  const cg=clean.getContext('2d');cg.imageSmoothingQuality='high';cg.drawImage(src,cr.x,cr.y,cr.w,cr.h,0,0,W,H);
+  /* digital zoom: sample at low resolution, then stretch */
+  const base=mk(W,H),g=base.getContext('2d');
+  const dz=P.digital?1+(S.zoom-1)*.55:1;
+  const lw=Math.max(8,Math.round(W/dz)),lh=Math.max(8,Math.round(H/dz));
+  const low=mk(lw,lh);low.getContext('2d').drawImage(src,cr.x,cr.y,cr.w,cr.h,0,0,lw,lh);
+  /* missed focus: shrink and grow */
+  const f=1+S.focus*9;let cur=low;
+  if(S.focus>.01){
+    const bw=Math.max(4,Math.round(lw/f)),bh=Math.max(4,Math.round(lh/f));
+    const b1=mk(bw,bh);b1.getContext('2d').drawImage(cur,0,0,bw,bh);
+    const b2=mk(Math.min(lw,bw*2),Math.min(lh,bh*2));b2.getContext('2d').drawImage(b1,0,0,b2.width,b2.height);
+    const mix=mk(lw,lh),mg=mix.getContext('2d');mg.drawImage(cur,0,0);mg.globalAlpha=Math.min(1,.35+S.focus);mg.drawImage(b2,0,0,lw,lh);cur=mix;
+  }
+  g.imageSmoothingEnabled=true;g.drawImage(cur,0,0,W,H);
+  /* motion blur: averaged offset copies */
+  if(S.motion>.01){
+    const snap=mk(W,H);snap.getContext('2d').drawImage(base,0,0);
+    const L=S.motion*W*.05,a=S.angle*Math.PI/180,n=14;const jit=(r()-.5)*.3;
+    for(let i=1;i<n;i++){const t=(i/(n-1)-.5)*L;g.globalAlpha=1/(i+1);g.drawImage(snap,Math.cos(a+jit)*t,Math.sin(a+jit)*t);}
+    g.globalAlpha=1;
+  }
+  /* light, colour, grain */
+  const im=g.getImageData(0,0,W,H),d=im.data,orig=P.chroma?new Uint8ClampedArray(d):null;
+  const flx=.5+(r()-.5)*.12,fly=.45+(r()-.5)*.1,sig=.18+.3*(1-S.flash);
+  const amb=1-S.dark*.93,fl=S.flash*1.7*(1-S.dark*.3),seed=S.seed*7919;
+  const gr=S.grain,blk=P.block,[tr,tg,tb]=P.tint;
+  for(let y=0;y<H;y++){
+    const ny=y/H-fly,vy=y/H-.5,sl=P.scan&&(y&1)?1-P.scan:1;
+    for(let x=0;x<W;x++){
+      const i=(y*W+x)*4;
+      let R=d[i]/255,G=(P.chroma?orig[i+1]:d[i+1])/255,B=d[i+2]/255;
+      if(P.chroma){const xr=Math.min(W-1,x+P.chroma),xb=Math.max(0,x-P.chroma);R=orig[(y*W+xr)*4]/255;B=orig[(y*W+xb)*4+2]/255;}
+      const nx=(x/W-flx)*asp*.75,dd=nx*nx+ny*ny;
+      const light=amb*(1-S.flash*.55)+fl*Math.exp(-dd/(2*sig*sig));
+      R*=light;G*=light;B*=light;
+      if(P.mono){const l=.3*R+.59*G+.11*B;R=G=B=l;}
+      else{const l=.3*R+.59*G+.11*B;R=l+(R-l)*P.sat;G=l+(G-l)*P.sat;B=l+(B-l)*P.sat;}
+      R*=tr;G*=tg;B*=tb;
+      const vx=x/W-.5,v=1-P.vig*(vx*vx+vy*vy)*2.2;R*=v;G*=v;B*=v;
+      const lum=Math.min(1,Math.max(0,.3*R+.59*G+.11*B));
+      const bx=(x/blk)|0,by=y;
+      const nz=grain(bx,by,seed)*gr*(.12+.32*(1-lum));
+      let cn=0,cn2=0;if(!P.mono){cn=(hash(bx,by,seed+3)-.5)*gr*.12*(1-lum);cn2=(hash(bx,by,seed+4)-.5)*gr*.12*(1-lum);}
+      R+=nz+cn;G+=nz;B+=nz+cn2;
+      const lf=P.lift;R=lf+R*(1-lf);G=lf+G*(1-lf);B=lf+B*(1-lf);
+      if(P.clip){const k=1+P.clip;R*=k;G*=k;B*=k;}
+      d[i]=R*sl*255;d[i+1]=G*sl*255;d[i+2]=B*sl*255;
+    }
+    if(my!==token)return;
+  }
+  g.putImageData(im,0,0);
+  if($('stamp').checked)drawStamp(g,W,H,P,r);
+  if($('mark').checked){g.save();g.globalAlpha=.42;g.fillStyle='#fff';g.font=`${Math.max(11,Math.round(H*.022))}px "Share Tech Mono",monospace`;
+    g.textBaseline='bottom';g.textAlign='left';g.fillText('strange instruments',W*.012,S.preset==='trail'?H*.925:H*.985);g.restore();}
+  /* generation loss */
+  if(!await generationLoss(base,{passes:S.jpeg,quality:P.q,random:r,isStale:()=>my!==token}))return;
+  const out=await toBlob(base,'image/png');if(my!==token)return;
+  lastBlob={png:out,canvas:base};
+  const old=$('out').src;$('out').src=URL.createObjectURL(out);if(old.startsWith('blob:'))URL.revokeObjectURL(old);
+  $('busy').classList.remove('on');
+}
+function queue(ms=140){clearTimeout(timer);timer=setTimeout(()=>render().catch(e=>{$('busy').classList.remove('on');$('msg').textContent='Something went wrong developing that one. Try another take.';console.error(e);}),ms);}
+
+/* source */
+function useSample(){src=drawSample();S.fx=.56;S.fy=.5;$('srcnote').textContent='Sample scene drawn by the page. Upload your own photo to use it instead.';queue(0);}
+$('sample').onclick=useSample;
+$('file').addEventListener('change',async e=>{
+  const fl=e.target.files&&e.target.files[0];if(!fl)return;
+  try{
+    src=await loadImageFile(fl,2400);S.fx=.5;S.fy=.5;$('srcnote').textContent='Your photo. It stays on this device.';$('msg').textContent='';queue(0);
+  }catch(err){$('msg').textContent='That file could not be opened as a picture. JPEG, PNG or WebP work best.';}
+  e.target.value='';
+});
+$('take').onclick=()=>{
+  S.seed=(Math.random()*1e9)|0;const d=PRESETS[S.preset].d,j=(v,a)=>Math.min(1,Math.max(0,v+(Math.random()-.5)*a));
+  S.motion=j(d.motion,.3);S.focus=j(d.focus,.25);S.flash=j(d.flash,.3);S.dark=j(d.dark,.2);S.angle=Math.round(d.angle+(Math.random()-.5)*40);
+  syncUI();queue(0);
+};
+
+/* aim by dragging */
+{const st=$('stage');let p=null;
+ st.addEventListener('pointerdown',e=>{p={x:e.clientX,y:e.clientY,fx:S.fx,fy:S.fy};st.setPointerCapture(e.pointerId);st.style.cursor='grabbing';});
+ st.addEventListener('pointermove',e=>{if(!p)return;const r=st.getBoundingClientRect();
+   S.fx=Math.min(1,Math.max(0,p.fx-(e.clientX-p.x)/r.width/S.zoom));S.fy=Math.min(1,Math.max(0,p.fy-(e.clientY-p.y)/r.height/S.zoom));queue(90);});
+ const up=()=>{if(p){p=null;st.style.cursor='';queue(0);}};st.addEventListener('pointerup',up);st.addEventListener('pointercancel',up);}
+
+/* compare */
+{const st=$('stage'),b=$('cmp');const on=e=>{e.preventDefault();st.classList.add('cmp');},off=()=>st.classList.remove('cmp');
+ b.addEventListener('pointerdown',on);for(const ev of ['pointerup','pointerleave','pointercancel'])b.addEventListener(ev,off);
+ b.addEventListener('keydown',e=>{if(e.key===' '||e.key==='Enter')on(e);});b.addEventListener('keyup',off);}
+
+/* export */
+const saver=createSaver();
+const stamp=()=>{const s=stampText();return `sighting-${S.preset}-${s.Y}${s.M}${s.D}-${String(S.seed).slice(-4)}`;};
+async function save(kind){
+  if(!lastBlob){$('msg').textContent='Still developing. Try again in a moment.';return;}
+  const data=kind==='png'?lastBlob.png:await toBlob(lastBlob.canvas,'image/jpeg',.9);
+  $('msg').textContent=await saver.save(`${stamp()}.${kind}`,data);
+}
+$('png').onclick=()=>save('png');$('jpg').onclick=()=>save('jpg');
+
+syncUI();
+const start=()=>useSample();
+(document.fonts&&document.fonts.load?Promise.race([document.fonts.load('20px "Share Tech Mono"'),new Promise(r=>setTimeout(r,1500))]):Promise.resolve()).then(start,start);
+}
+</script>
+</body>
+</html>
