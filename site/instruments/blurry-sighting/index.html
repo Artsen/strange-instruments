@@ -35,7 +35,13 @@ aside{background:var(--panel);border:1px solid var(--line);border-radius:10px;pa
 h2{font:800 22px/1.1 "Big Shoulders Display",Impact,sans-serif;margin:4px 0 10px;letter-spacing:.02em}
 .presets{display:grid;grid-template-columns:repeat(auto-fill,minmax(118px,1fr));gap:6px;margin-bottom:16px}
 .presets button{font-size:14px;padding:0 10px}
-.presets button[aria-pressed=true]{background:var(--moss);border-color:#6f8a73}
+.presets button[aria-pressed=true],.seg button[aria-pressed=true]{background:var(--moss);border-color:#6f8a73}
+.pick{display:grid;grid-template-columns:5.5em minmax(0,1fr);align-items:center;gap:8px;min-height:48px}
+.pick label{font-size:14px;color:var(--dim)}
+select{font:16px Inter,sans-serif;background:#0b100d;color:var(--ink);border:1px solid var(--line);border-radius:6px;padding:0 10px;min-height:44px;width:100%}
+select:focus-visible{outline:2px solid var(--acc);outline-offset:2px}
+.seg{display:grid;grid-template-columns:1fr 1fr;gap:6px;margin:6px 0 4px}
+.seg button{font-size:14px;padding:0 8px}
 .row{display:grid;grid-template-columns:8.5em minmax(0,1fr) 2.6em;align-items:center;gap:8px;min-height:44px}
 .row label{font-size:14px;color:var(--dim)}
 .row output{font:13px "Share Tech Mono",monospace;text-align:right;color:var(--dim)}
@@ -63,10 +69,10 @@ footer{padding:0 max(16px,4vw) 28px;color:var(--dim);font-size:13px}
 <canvas id="clean" aria-hidden="true"></canvas>
 <div class="busy" id="busy">developing…</div>
 </div>
-<p class="hint" id="srcnote">Sample scene drawn by the page. Upload your own photo to use it instead.</p>
+<p class="hint" id="srcnote">Scene and creature drawn by the page. Drag to move the creature, or upload a photo to put one in it.</p>
 <div class="bar">
 <label class="file">Upload photo<input type="file" id="file" accept="image/*"></label>
-<button id="sample" type="button">Sample scene</button>
+<button id="shuffle" type="button">Shuffle scene and creature</button>
 <button id="take" type="button">Another take</button>
 <button id="cmp" type="button">Hold to compare</button>
 </div>
@@ -77,6 +83,13 @@ footer{padding:0 max(16px,4vw) 28px;color:var(--dim);font-size:13px}
 <p class="msg" id="msg" role="status"></p>
 </section>
 <aside>
+<h2>Sighting</h2>
+<div class="pick"><label for="scene">Scene</label><select id="scene"></select></div>
+<div class="pick"><label for="creature">Creature</label><select id="creature"></select></div>
+<div class="row"><label for="s-csize">Creature size</label><input type="range" id="s-csize" min="0.3" max="2.5" step="0.05" value="1"><output id="o-csize">1.0×</output></div>
+<div class="seg" role="group" aria-label="Dragging the picture"><button type="button" id="mode-c" aria-pressed="true">Drag moves creature</button><button type="button" id="mode-a" aria-pressed="false">Drag aims camera</button></div>
+<div class="bar" style="margin-top:6px"><button type="button" id="flip">Flip creature</button><button type="button" id="place">Put it back</button></div>
+<hr>
 <h2>Camera</h2>
 <div class="presets" id="presets"></div>
 <h2>Conditions</h2>
@@ -268,8 +281,8 @@ const SL=[
   ['jpeg','Re-saves',0,15,1,v=>v],
   ['zoom','Zoom',1,6,.05,v=>v.toFixed(1)+'×']
 ];
-const S={preset:'trail',fx:.56,fy:.5,seed:7,...PRESETS.trail.d};
-let src=null,lastBlob=null,token=0,timer=0;
+const S={preset:'trail',fx:.56,fy:.5,seed:7,...PRESETS.trail.d,scene:'pines',creature:'walker',cx:null,cy:null,csize:1,flip:false,drag:'creature'};
+let src=null,photo=null,lastBlob=null,lastCrop=null,token=0,timer=0;
 
 /* presets and sliders */
 $('presets').innerHTML=Object.entries(PRESETS).map(([k,p])=>`<button type="button" data-p="${k}" aria-pressed="${k===S.preset}">${p.name}</button>`).join('');
@@ -292,29 +305,496 @@ for(const id of ['stamp','mark','when','cam'])$(id).addEventListener('input',()=
 {const d=new Date();d.setHours(3,14,52,0);const p=n=>String(n).padStart(2,'0');
  $('when').value=`${d.getFullYear()}-${p(d.getMonth()+1)}-${p(d.getDate())}T03:14:52`;}
 
-/* sample scene */
-function drawSample(){
-  const c=document.createElement('canvas');c.width=1600;c.height=1000;const g=c.getContext('2d');const r=rng(42);
-  let gr=g.createLinearGradient(0,0,0,1000);gr.addColorStop(0,'#2a3a30');gr.addColorStop(.55,'#121b16');gr.addColorStop(1,'#07090a');
-  g.fillStyle=gr;g.fillRect(0,0,1600,1000);
-  const layers=[['#3a4a40',18,12,30],['#26332b',12,26,46],['#141c17',8,46,80]];
-  for(const [col,n,w0,w1] of layers){
-    g.fillStyle=col;
-    for(let i=0;i<n;i++){const x=r()*1650-25,w=w0+r()*(w1-w0);g.beginPath();g.moveTo(x,0);g.lineTo(x+w,0);g.lineTo(x+w*1.15,1000);g.lineTo(x-w*.15,1000);g.fill();}
+/* scenes and creatures */
+// ---- src/blurry-sighting/scenes.js ----
+// Night scenes for Blurry Sighting, drawn on a 1600 x 1000 canvas.
+// Each scene has a background (behind the creature) and a foreground (in front of it),
+// so a creature can stand behind a trunk, a car or a boulder.
+//   spot:    where a 7 ft figure stands by default, and how tall it is there in pixels
+//   horizon: y of the horizon; creatures shrink as they move toward it
+//   haze:    fog colour (r,g,b) and how strongly it swallows distant creatures
+//   light:   rim-light colour on the creature
+//   water:   y of a waterline; a creature below it gets ripples instead of a shadow
+
+const SW = 1600, SH = 1000;
+
+function lin(g, y0, y1, stops) { const gr = g.createLinearGradient(0, y0, 0, y1); for (const [o, c] of stops) gr.addColorStop(o, c); return gr; }
+function rad(g, x, y, r, stops) { const gr = g.createRadialGradient(x, y, 0, x, y, r); for (const [o, c] of stops) gr.addColorStop(o, c); return gr; }
+function rect(g, style, x, y, w, h) { g.fillStyle = style; g.fillRect(x, y, w, h); }
+function poly(g, style, pts) { g.fillStyle = style; g.beginPath(); g.moveTo(pts[0], pts[1]); for (let i = 2; i < pts.length; i += 2) g.lineTo(pts[i], pts[i + 1]); g.closePath(); g.fill(); }
+function oval(g, style, x, y, rx, ry, rot = 0) { g.fillStyle = style; g.beginPath(); g.ellipse(x, y, rx, ry, rot, 0, Math.PI * 2); g.fill(); }
+function ridge(g, style, y, amp, r, n = 10) {
+  g.fillStyle = style; g.beginPath(); g.moveTo(0, SH);
+  let px = 0, py = y + (r() - 0.5) * amp; g.lineTo(0, py);
+  for (let i = 1; i <= n; i++) { const x = i * SW / n, yy = y + (r() - 0.5) * amp; g.quadraticCurveTo(px, py, (px + x) / 2, (py + yy) / 2); px = x; py = yy; }
+  g.lineTo(SW, py); g.lineTo(SW, SH); g.closePath(); g.fill();
+}
+function trunk(g, style, x, w, top, bot, lean = 0) { poly(g, style, [x + lean, top, x + w + lean, top, x + w * 1.15, bot, x - w * 0.15, bot]); }
+function pine(g, style, x, base, h, w) {
+  g.fillStyle = style; g.beginPath();
+  const t = 7;
+  for (let i = 0; i < t; i++) { const y0 = base - h * 0.1 - h * 0.8 * (i / t), ww = w * (1 - i / t); g.moveTo(x - ww / 2, y0); g.lineTo(x, y0 - h * 0.28); g.lineTo(x + ww / 2, y0); }
+  g.fill(); g.fillRect(x - w * 0.04, base - h * 0.12, w * 0.08, h * 0.12);
+}
+function band(g, y0, y1, rgb, a) { g.fillStyle = lin(g, y0, y1, [[0, `rgba(${rgb},0)`], [0.5, `rgba(${rgb},${a})`], [1, `rgba(${rgb},0)`]]); g.fillRect(0, y0, SW, y1 - y0); }
+function glow(g, x, y, r, rgb, a) { g.fillStyle = rad(g, x, y, r, [[0, `rgba(${rgb},${a})`], [1, `rgba(${rgb},0)`]]); g.fillRect(x - r, y - r, 2 * r, 2 * r); }
+function moon(g, x, y, r) { glow(g, x, y, r * 7, '200,215,230', 0.16); oval(g, '#dfe6ea', x, y, r, r); }
+function stars(g, n, r, maxY) { g.fillStyle = 'rgba(220,230,240,.65)'; for (let i = 0; i < n; i++) { const s = 1 + r() * 1.4; g.fillRect(r() * SW, r() * maxY, s, s); } }
+function blades(g, style, y0, y1, n, h, r, x0 = 0, x1 = SW, w = 2.4) {
+  g.strokeStyle = style; g.lineWidth = w; g.lineCap = 'round'; g.beginPath();
+  for (let i = 0; i < n; i++) { const x = x0 + r() * (x1 - x0), y = y0 + r() * (y1 - y0), hh = h * (0.5 + r()), lean = (r() - 0.5) * hh * 0.6; g.moveTo(x, y); g.quadraticCurveTo(x + lean * 0.2, y - hh * 0.6, x + lean, y - hh); }
+  g.stroke();
+}
+function line(g, style, w, ...p) { g.strokeStyle = style; g.lineWidth = w; g.lineCap = 'round'; g.lineJoin = 'round'; g.beginPath(); g.moveTo(p[0], p[1]); for (let i = 2; i < p.length; i += 2) g.lineTo(p[i], p[i + 1]); g.stroke(); }
+
+const SCENES = [
+  {
+    id: 'pines', name: 'Pine forest', horizon: 560, spot: { x: 900, y: 780, h: 460 },
+    haze: '120,140,128', hazeA: 0.55, light: '#c9dccb',
+    bg(g, r) {
+      rect(g, lin(g, 0, SH, [[0, '#2a3a30'], [0.55, '#121b16'], [1, '#07090a']]), 0, 0, SW, SH);
+      for (const [col, n, w0, w1] of [['#3a4a40', 18, 12, 30], ['#26332b', 12, 26, 46], ['#141c17', 8, 46, 80]])
+        for (let i = 0; i < n; i++) { const w = w0 + r() * (w1 - w0); trunk(g, col, r() * 1650 - 25, w, 0, SH); }
+      ridge(g, '#0b0f0c', 775, 60, r, 6);
+      band(g, 600, 900, '120,140,128', 0.16);
+    },
+    fg(g, r) { trunk(g, '#101612', 1040, 72, 0, SH, -10); blades(g, '#0a0d0b', 950, 1000, 160, 50, r); }
+  },
+  {
+    id: 'birch', name: 'Snowy birch woods', horizon: 640, spot: { x: 1000, y: 790, h: 430 },
+    haze: '170,180,190', hazeA: 0.5, light: '#dfe8f0',
+    bg(g, r) {
+      rect(g, lin(g, 0, SH, [[0, '#26303b'], [0.6, '#151b22'], [1, '#0b0e12']]), 0, 0, SW, SH);
+      for (let i = 0; i < 40; i++) pine(g, '#2c3640', r() * SW, 650 + r() * 20, 120 + r() * 90, 50 + r() * 30);
+      ridge(g, lin(g, 630, SH, [[0, '#5d6670'], [1, '#262c32']]), 655, 30, r, 8);
+      for (let i = 0; i < 11; i++) {
+        const x = r() * SW, w = 12 + r() * 16, bot = 660 + r() * 90;
+        trunk(g, '#8c949a', x, w, 0, bot);
+        for (let k = 0; k < 9; k++) rect(g, '#2a2e32', x + r() * w * 0.6, r() * bot, w * (0.3 + r() * 0.4), 3 + r() * 4);
+      }
+      band(g, 560, 760, '170,180,190', 0.18);
+    },
+    fg(g, r) {
+      trunk(g, '#b9bfc3', 200, 62, 0, SH, 6);
+      for (let k = 0; k < 16; k++) rect(g, '#1d2024', 204 + r() * 40, r() * SH, 18 + r() * 30, 4 + r() * 6);
+      g.fillStyle = 'rgba(235,240,245,.55)';
+      for (let i = 0; i < 260; i++) { const s = 1.5 + r() * 2.5; g.fillRect(r() * SW, r() * SH, s, s); }
+    }
+  },
+  {
+    id: 'swamp', name: 'Cypress swamp', horizon: 640, water: 720, spot: { x: 820, y: 770, h: 380 },
+    haze: '110,130,110', hazeA: 0.6, light: '#c6d6c0',
+    bg(g, r) {
+      rect(g, lin(g, 0, 720, [[0, '#1f2b1f'], [1, '#141c14']]), 0, 0, SW, 720);
+      ridge(g, '#1a241a', 600, 90, r, 14);
+      const xs = [];
+      for (let i = 0; i < 9; i++) {
+        const x = r() * SW, w = 22 + r() * 30; xs.push([x, w]);
+        poly(g, '#0f150f', [x, 0, x + w, 0, x + w * 1.1, 640, x + w * 1.9, 725, x - w * 0.9, 725, x - w * 0.1, 640]);
+        g.strokeStyle = 'rgba(52,64,44,.8)'; g.lineWidth = 2; g.beginPath();
+        for (let k = 0; k < 14; k++) { const mx = x - 40 + r() * (w + 80), my = r() * 200; g.moveTo(mx, my); g.lineTo(mx + (r() - 0.5) * 8, my + 40 + r() * 90); }
+        g.stroke();
+      }
+      rect(g, lin(g, 720, SH, [[0, '#18221b'], [1, '#050706']]), 0, 720, SW, 280);
+      for (const [x, w] of xs) rect(g, 'rgba(8,12,8,.45)', x - w * 0.4, 725, w * 1.6, 160 + r() * 80);
+      g.strokeStyle = 'rgba(150,170,150,.08)'; g.lineWidth = 2;
+      for (let i = 0; i < 40; i++) { const y = 730 + r() * 260, x = r() * SW; line(g, 'rgba(150,170,150,.08)', 2, x, y, x + 40 + r() * 120, y); }
+      band(g, 640, 800, '110,130,110', 0.2);
+    },
+    fg(g, r) {
+      blades(g, '#060806', 925, 1000, 130, 95, r);
+      for (let i = 0; i < 5; i++) { const x = r() * SW; poly(g, '#080b08', [x - 14, 1000, x, 930 + r() * 30, x + 14, 1000]); }
+    }
+  },
+  {
+    id: 'corn', name: 'Cornfield edge', horizon: 560, spot: { x: 800, y: 780, h: 370 },
+    haze: '120,130,150', hazeA: 0.45, light: '#cdd6e6',
+    bg(g, r) {
+      rect(g, lin(g, 0, 600, [[0, '#141b28'], [1, '#232c3b']]), 0, 0, SW, 600);
+      stars(g, 120, r, 420); moon(g, 1260, 170, 26);
+      ridge(g, '#0e1218', 565, 40, r, 12);
+      for (let x = -10; x < SW + 10; x += 7 + r() * 5) {
+        const base = 690 + r() * 30, h = 150 + r() * 90;
+        line(g, '#151b15', 3, x, base, x + (r() - 0.5) * 8, base - h);
+        line(g, '#121812', 2, x, base - h * 0.5, x + 22 * (r() - 0.5) * 2, base - h * 0.6);
+      }
+      ridge(g, lin(g, 690, SH, [[0, '#14130f'], [1, '#070706']]), 715, 25, r, 8);
+    },
+    fg(g, r) {
+      for (const [x0, x1] of [[-20, 250], [1370, 1620]])
+        for (let i = 0; i < 26; i++) {
+          const x = x0 + r() * (x1 - x0), h = 600 + r() * 400;
+          line(g, '#070906', 10, x, SH, x + (r() - 0.5) * 30, SH - h);
+          for (let k = 0; k < 4; k++) { const y = SH - h * (0.3 + 0.17 * k), dir = r() < 0.5 ? -1 : 1; g.strokeStyle = '#080a07'; g.lineWidth = 7; g.beginPath(); g.moveTo(x, y); g.quadraticCurveTo(x + dir * 90, y - 60, x + dir * 170, y + 30); g.stroke(); }
+        }
+    }
+  },
+  {
+    id: 'desert', name: 'Desert at dusk', horizon: 620, spot: { x: 1050, y: 830, h: 440 },
+    haze: '150,110,100', hazeA: 0.4, light: '#f0c8a8',
+    bg(g, r) {
+      rect(g, lin(g, 0, 620, [[0, '#13111c'], [0.7, '#33243a'], [1, '#6b4338']]), 0, 0, SW, 620);
+      stars(g, 60, r, 280);
+      poly(g, '#1c1418', [0, 620, 0, 520, 180, 515, 230, 470, 520, 465, 560, 520, 760, 540, 900, 590, 1150, 600, 1210, 500, 1430, 495, 1470, 560, 1600, 575, 1600, 620]);
+      rect(g, lin(g, 620, SH, [[0, '#2a1e1a'], [1, '#0d0908']]), 0, 620, SW, 380);
+      const jt = (x, base, s) => {
+        line(g, '#0c0908', 14 * s, x, base, x, base - 170 * s);
+        line(g, '#0c0908', 9 * s, x, base - 120 * s, x - 60 * s, base - 200 * s, x - 70 * s, base - 240 * s);
+        line(g, '#0c0908', 9 * s, x, base - 160 * s, x + 50 * s, base - 230 * s, x + 80 * s, base - 260 * s);
+        for (const [ex, ey] of [[x, base - 175 * s], [x - 70 * s, base - 245 * s], [x + 80 * s, base - 265 * s]]) oval(g, '#0c0908', ex, ey, 22 * s, 16 * s);
+      };
+      for (let i = 0; i < 7; i++) jt(r() * SW, 640 + r() * 20, 0.35 + r() * 0.25);
+      jt(330, 860, 1.6);
+    },
+    fg(g, r) {
+      for (let i = 0; i < 9; i++) { const x = r() * SW, y = 960 + r() * 50; for (let k = 0; k < 8; k++) oval(g, '#080606', x + (r() - 0.5) * 90, y - r() * 40, 20 + r() * 26, 14 + r() * 18); }
+    }
+  },
+  {
+    id: 'lake', name: 'Lake at dusk', horizon: 560, water: 560, spot: { x: 720, y: 680, h: 300 },
+    haze: '160,175,175', hazeA: 0.5, light: '#e0ecea',
+    bg(g, r) {
+      rect(g, lin(g, 0, 560, [[0, '#1e2830'], [0.8, '#4a5a5e'], [1, '#6c7a76']]), 0, 0, SW, 560);
+      for (let i = 0; i < 80; i++) pine(g, '#121816', r() * SW, 566, 50 + r() * 70, 26 + r() * 16);
+      rect(g, lin(g, 560, SH, [[0, '#4f5e5e'], [0.15, '#29353a'], [1, '#0b1013']]), 0, 560, SW, 440);
+      for (let i = 0; i < 70; i++) { const y = 570 + Math.pow(r(), 1.6) * 420, x = r() * SW; line(g, `rgba(200,215,215,${0.05 + r() * 0.1})`, 1.5, x, y, x + 30 + r() * 140, y); }
+      band(g, 500, 620, '160,175,175', 0.25);
+    },
+    fg(g, r) {
+      blades(g, '#050707', 860, 1000, 160, 130, r, -20, 380, 3);
+      for (const x of [1330, 1420, 1510]) rect(g, '#060707', x, 860 + (x - 1330) * 0.2, 16, 200);
+      rect(g, '#080909', 1300, 850, 300, 18);
+    }
+  },
+  {
+    id: 'yard', name: 'Backyard fence', horizon: 600, spot: { x: 760, y: 800, h: 420 },
+    haze: '110,110,120', hazeA: 0.35, light: '#f2d6a8',
+    bg(g, r) {
+      rect(g, lin(g, 0, 520, [[0, '#0f141c'], [1, '#1b222c']]), 0, 0, SW, 520);
+      poly(g, '#0a0d12', [0, 520, 0, 420, 160, 330, 330, 420, 420, 420, 420, 380, 600, 290, 790, 380, 790, 520]);
+      rect(g, '#c99a52', 520, 400, 26, 30); glow(g, 533, 415, 60, '220,160,80', 0.3);
+      rect(g, '#1e1a16', 0, 470, SW, 175);
+      for (let x = 0; x < SW; x += 34) rect(g, '#0d0b09', x, 470, 3, 175);
+      for (let x = 0; x < SW; x += 240) rect(g, '#14110e', x, 455, 22, 195);
+      rect(g, lin(g, 640, SH, [[0, '#131711'], [1, '#070806']]), 0, 640, SW, 360);
+      poly(g, '#16130f', [1180, 700, 1180, 470, 1330, 400, 1480, 470, 1480, 700]);
+      rect(g, '#e0a85a', 1300, 530, 50, 40); glow(g, 1325, 550, 120, '230,170,90', 0.35);
+      glow(g, 80, 120, 900, '240,200,140', 0.28);
+    },
+    fg(g, r) {
+      rect(g, '#090807', 300, 300, 14, 700);
+      line(g, 'rgba(20,18,16,.9)', 2, 307, 310, 1700, 280);
+      blades(g, '#060705', 960, 1000, 160, 40, r);
+    }
+  },
+  {
+    id: 'barn', name: 'Farm at night', horizon: 640, spot: { x: 1120, y: 800, h: 400 },
+    haze: '110,120,135', hazeA: 0.45, light: '#cfd8e8',
+    bg(g, r) {
+      rect(g, lin(g, 0, 700, [[0, '#1c2430'], [1, '#0e1218']]), 0, 0, SW, 700);
+      stars(g, 80, r, 380);
+      poly(g, '#120f0e', [120, 700, 120, 470, 200, 360, 380, 300, 560, 360, 640, 470, 640, 700]);
+      line(g, '#1c1815', 3, 300, 700, 300, 520, 460, 520, 460, 700); line(g, '#1c1815', 3, 300, 520, 460, 700); line(g, '#1c1815', 3, 460, 520, 300, 700);
+      rect(g, '#141110', 690, 340, 120, 360); oval(g, '#141110', 750, 340, 60, 40);
+      ridge(g, lin(g, 690, SH, [[0, '#121310'], [1, '#060705']]), 705, 30, r, 8);
+      for (let x = 20; x < SW; x += 130) rect(g, '#0a0a08', x, 700 + r() * 10, 9, 70);
+      line(g, '#0a0a08', 4, 0, 725, SW, 718); line(g, '#0a0a08', 4, 0, 750, SW, 745);
+      band(g, 620, 760, '110,120,135', 0.18);
+    },
+    fg(g, r) { blades(g, '#070806', 880, 1000, 220, 115, r); }
+  },
+  {
+    id: 'highway', name: 'Highway shoulder', horizon: 560, spot: { x: 1040, y: 670, h: 300 },
+    haze: '90,95,105', hazeA: 0.35, light: '#f4e2b8',
+    bg(g, r) {
+      rect(g, lin(g, 0, 600, [[0, '#06080b'], [1, '#10141a']]), 0, 0, SW, 600);
+      ridge(g, '#07090b', 525, 90, r, 18);
+      ridge(g, '#0a0c0a', 585, 10, r, 4);
+      poly(g, lin(g, 560, SH, [[0, '#141516'], [1, '#2c2b28']]), [790, 560, 850, 560, 1560, SH, 80, SH]);
+      glow(g, 820, 1150, 760, '255,220,160', 0.32);
+      for (let i = 0; i < 9; i++) { const t0 = Math.pow(i / 9, 1.7), t1 = Math.pow((i + 0.45) / 9, 1.7); line(g, 'rgba(200,170,70,.75)', 2 + 10 * t0, 820, 560 + 440 * t0, 820, 560 + 440 * t1); }
+      line(g, 'rgba(220,220,210,.55)', 3, 790, 560, 80, SH); line(g, 'rgba(220,220,210,.55)', 3, 850, 560, 1560, SH);
+      line(g, '#3a3d40', 6, 880, 585, 1600, 830);
+      for (let i = 0; i < 8; i++) { const t = i / 7, x = 890 + 700 * t, y = 590 + 240 * t; rect(g, '#2a2c2e', x, y, 4 + 6 * t, 20 + 40 * t); }
+    },
+    fg(g, r) { rect(g, '#151616', 1440, 760, 18, 240); rect(g, '#ff9a3a', 1442, 780, 14, 18); glow(g, 1449, 789, 28, '255,150,60', 0.5); }
+  },
+  {
+    id: 'ridge', name: 'Rocky ridge', horizon: 480, spot: { x: 700, y: 680, h: 300 },
+    haze: '150,165,185', hazeA: 0.5, light: '#d6e0ee',
+    bg(g, r) {
+      rect(g, lin(g, 0, SH, [[0, '#2c3a4c'], [0.45, '#4a5868'], [1, '#141a22']]), 0, 0, SW, SH);
+      ridge(g, '#2a3442', 430, 170, r, 7);
+      ridge(g, '#1b222c', 560, 120, r, 9);
+      poly(g, '#11151b', [0, SH, 0, 640, 500, 600, 1000, 640, 1600, 590, 1600, SH]);
+      for (let i = 0; i < 26; i++) { const x = r() * SW, y = 640 + r() * 330, s = 10 + (y - 600) * 0.12 * r(); oval(g, '#0d1015', x, y, s * 1.4, s); oval(g, 'rgba(70,82,100,.35)', x - s * 0.2, y - s * 0.55, s * 0.9, s * 0.25); }
+      band(g, 430, 620, '150,165,185', 0.2);
+    },
+    fg(g, r) { oval(g, '#07090c', 1440, 1000, 330, 190); oval(g, 'rgba(60,72,90,.35)', 1380, 850, 200, 26, -0.15); }
+  },
+  {
+    id: 'cave', name: 'Cave mouth', horizon: 560, spot: { x: 800, y: 790, h: 380 },
+    haze: '20,18,15', hazeA: 0.45, light: '#c8b89a',
+    bg(g, r) {
+      rect(g, '#16130f', 0, 0, SW, SH);
+      for (let i = 0; i < 160; i++) oval(g, r() < 0.5 ? '#1d1914' : '#110e0b', r() * SW, r() * SH, 20 + r() * 80, 10 + r() * 40, r() * 3);
+      oval(g, rad(g, 800, 560, 430, [[0, '#010101'], [0.7, '#060505'], [1, '#100d0a']]), 800, 560, 430, 390);
+      poly(g, lin(g, 760, SH, [[0, '#1a1611'], [1, '#0c0a08']]), [250, SH, 420, 790, 800, 760, 1180, 790, 1350, SH]);
+      for (let i = 0; i < 40; i++) oval(g, '#221d17', 300 + r() * 1000, 800 + r() * 190, 6 + r() * 16, 4 + r() * 8);
+    },
+    fg(g, r) {
+      poly(g, '#0b0907', [0, 0, 520, 0, 430, 120, 360, 340, 300, 620, 230, 1000, 0, 1000]);
+      poly(g, '#0b0907', [1600, 0, 1080, 0, 1180, 160, 1240, 400, 1330, 700, 1400, 1000, 1600, 1000]);
+      for (let i = 0; i < 9; i++) { const x = 480 + r() * 640, l = 40 + r() * 90; poly(g, '#0b0907', [x - 14, 140, x, 140 + l, x + 14, 140]); }
+      rect(g, '#0b0907', 0, 0, SW, 150);
+    }
+  },
+  {
+    id: 'street', name: 'Suburban street', horizon: 560, spot: { x: 980, y: 720, h: 380 },
+    haze: '200,150,100', hazeA: 0.35, light: '#ffc88a',
+    bg(g, r) {
+      rect(g, lin(g, 0, 640, [[0, '#1a1714'], [1, '#3a2e24']]), 0, 0, SW, 640);
+      for (const [x0, w, h] of [[60, 380, 220], [560, 420, 250], [1120, 400, 230]]) {
+        poly(g, '#0d0c0b', [x0, 640, x0, 640 - h, x0 + w / 2, 640 - h - 120, x0 + w, 640 - h, x0 + w, 640]);
+        for (let k = 0; k < 3; k++) rect(g, k === 1 && x0 === 560 ? '#d9a457' : '#151311', x0 + 50 + k * (w - 120) / 2, 640 - h + 60, 40, 46);
+      }
+      glow(g, 690 + 130, 640 - 250 + 83, 90, '220,160,80', 0.3);
+      for (let i = 0; i < 6; i++) oval(g, '#0a0a09', r() * SW, 430 + r() * 80, 90 + r() * 60, 70 + r() * 40);
+      rect(g, '#26231f', 0, 640, SW, 50);
+      rect(g, lin(g, 690, SH, [[0, '#191816'], [1, '#0e0d0c']]), 0, 690, SW, 310);
+      rect(g, '#33302b', 0, 686, SW, 6);
+      rect(g, '#0a0a0a', 255, 120, 12, 580); rect(g, '#0a0a0a', 255, 120, 90, 8); oval(g, '#ffd9a0', 340, 132, 22, 8);
+      glow(g, 330, 140, 720, '255,170,80', 0.3); oval(g, 'rgba(255,180,100,.18)', 340, 720, 380, 70);
+    },
+    fg(g, r) {
+      poly(g, '#090908', [1150, 760, 1180, 690, 1260, 640, 1460, 640, 1530, 690, 1560, 700, 1560, 760]);
+      oval(g, '#030303', 1240, 762, 38, 38); oval(g, '#030303', 1470, 762, 38, 38);
+      rect(g, 'rgba(120,110,100,.18)', 1275, 652, 170, 34);
+      for (let i = 0; i < 12; i++) oval(g, '#060706', r() * 420, 960 + r() * 50, 60 + r() * 50, 40 + r() * 30);
+      rect(g, '#0b0b0b', 110, 830, 10, 170); rect(g, '#121212', 92, 800, 46, 34);
+    }
   }
-  g.fillStyle='#0b0f0c';g.beginPath();g.moveTo(0,760);g.bezierCurveTo(400,700,900,800,1600,730);g.lineTo(1600,1000);g.lineTo(0,1000);g.fill();
-  /* the figure, half behind a trunk */
-  g.save();g.translate(900,770);g.fillStyle='#050706';
-  g.beginPath();g.moveTo(-30,0);g.bezierCurveTo(-60,-120,-80,-260,-55,-360);g.bezierCurveTo(-45,-420,-20,-450,5,-450);
-  g.bezierCurveTo(35,-450,55,-415,60,-360);g.bezierCurveTo(95,-300,90,-150,70,0);g.closePath();g.fill();
-  g.beginPath();g.moveTo(-58,-330);g.bezierCurveTo(-110,-260,-120,-160,-105,-90);g.lineTo(-90,-92);g.bezierCurveTo(-95,-170,-80,-250,-45,-300);g.fill();
-  g.fillStyle='#d9ffd2';g.shadowColor='#d9ffd2';g.shadowBlur=14;
-  g.beginPath();g.arc(-12,-405,4.5,0,7);g.fill();g.beginPath();g.arc(18,-404,4.5,0,7);g.fill();g.restore();
-  g.fillStyle='#101612';g.beginPath();g.moveTo(940,0);g.lineTo(1010,0);g.lineTo(1030,1000);g.lineTo(930,1000);g.fill();
-  const fog=g.createLinearGradient(0,600,0,900);fog.addColorStop(0,'rgba(120,140,128,0)');fog.addColorStop(.6,'rgba(120,140,128,.16)');fog.addColorStop(1,'rgba(120,140,128,0)');
-  g.fillStyle=fog;g.fillRect(0,600,1600,300);
+];
+// ---- end scenes ----
+// ---- src/blurry-sighting/creatures.js ----
+// Creatures for Blurry Sighting. Each is a silhouette drawn in unit space:
+// feet (or waterline) at y = 0, a standing figure about 1 unit tall (top near y = -1),
+// x = 0 at the centre, facing right. The caller sets the colour, position, size and flip,
+// and draws each creature twice (a rim-light pass, then the body), so draw() must only
+// use the current fillStyle and strokeStyle.
+//   size:  height relative to a 7 ft figure at the scene's spot
+//   color: body colour (pale ones catch the flash)
+//   eyes:  [x, y, rx, ry?, rotation?] in unit space; eye: colour; glow: eyeshine or not
+//   water: rises out of water, so it gets ripples rather than a ground shadow
+
+function L(g, w, ...p) { g.lineWidth = w; g.lineCap = 'round'; g.lineJoin = 'round'; g.beginPath(); g.moveTo(p[0], p[1]); for (let i = 2; i < p.length; i += 2) g.lineTo(p[i], p[i + 1]); g.stroke(); }
+function E(g, x, y, rx, ry, rot = 0) { g.beginPath(); g.ellipse(x, y, rx, ry, rot, 0, Math.PI * 2); g.fill(); }
+function T(g, ...p) { g.beginPath(); g.moveTo(p[0], p[1]); for (let i = 2; i < p.length; i += 2) g.lineTo(p[i], p[i + 1]); g.closePath(); g.fill(); }
+// Smooth closed outline through the points (quadratic curves through the midpoints).
+function P(g, ...p) {
+  const n = p.length / 2, pt = i => [p[(i % n) * 2], p[(i % n) * 2 + 1]];
+  g.beginPath();
+  const [x0, y0] = pt(0), [x1, y1] = pt(1);
+  g.moveTo((x0 + x1) / 2, (y0 + y1) / 2);
+  for (let i = 1; i <= n; i++) { const [cx, cy] = pt(i), [nx, ny] = pt(i + 1); g.quadraticCurveTo(cx, cy, (cx + nx) / 2, (cy + ny) / 2); }
+  g.closePath(); g.fill();
+}
+
+const CREATURES = [
+  {
+    id: 'walker', name: 'Tall walker', size: 1, color: '#16110d', eye: '#e8ffe0', glow: true,
+    eyes: [[0.035, -0.935, 0.008], [0.065, -0.932, 0.007]],
+    draw(g) {
+      L(g, 0.12, -0.05, -0.48, -0.12, -0.25, -0.17, -0.01);
+      L(g, 0.12, 0.06, -0.48, 0.13, -0.25, 0.21, -0.03);
+      L(g, 0.08, -0.13, -0.82, -0.24, -0.6, -0.25, -0.38);
+      P(g, -0.18, -0.48, -0.21, -0.7, -0.17, -0.86, -0.04, -0.92, 0.11, -0.89, 0.19, -0.78, 0.18, -0.6, 0.11, -0.46, -0.07, -0.43);
+      E(g, 0.03, -0.92, 0.08, 0.09); T(g, -0.01, -0.97, 0.03, -1.02, 0.07, -0.97);
+      L(g, 0.08, 0.14, -0.8, 0.23, -0.6, 0.32, -0.43);
+    }
+  },
+  {
+    id: 'lanky', name: 'Pale lanky', size: 1.05, color: '#b8b6ad', eye: '#050505', glow: false,
+    eyes: [[0.0, -0.935, 0.011, 0.014], [0.035, -0.933, 0.011, 0.014]],
+    draw(g) {
+      L(g, 0.035, -0.03, -0.5, -0.06, -0.25, -0.07, 0);
+      L(g, 0.035, 0.03, -0.5, 0.07, -0.26, 0.1, 0);
+      P(g, -0.06, -0.5, -0.08, -0.72, -0.05, -0.83, 0.05, -0.83, 0.08, -0.72, 0.06, -0.5);
+      L(g, 0.03, 0.0, -0.82, 0.01, -0.88);
+      E(g, 0.015, -0.93, 0.05, 0.066);
+      L(g, 0.028, -0.06, -0.8, -0.12, -0.55, -0.13, -0.3, -0.16, -0.22);
+      L(g, 0.028, 0.06, -0.8, 0.12, -0.56, 0.14, -0.3, 0.17, -0.23);
+    }
+  },
+  {
+    id: 'winged', name: 'Winged watcher', size: 0.95, color: '#0b0b0d', eye: '#ff3a2a', glow: true,
+    eyes: [[-0.03, -0.9, 0.016], [0.03, -0.9, 0.016]],
+    draw(g) {
+      P(g, -0.08, -0.8, -0.45, -0.97, -0.64, -0.72, -0.56, -0.44, -0.36, -0.55, -0.2, -0.4, -0.08, -0.55);
+      P(g, 0.08, -0.8, 0.45, -0.97, 0.64, -0.72, 0.56, -0.44, 0.36, -0.55, 0.2, -0.4, 0.08, -0.55);
+      P(g, -0.1, -0.35, -0.13, -0.65, -0.08, -0.86, 0.08, -0.86, 0.13, -0.65, 0.1, -0.35);
+      L(g, 0.05, -0.05, -0.36, -0.06, 0); L(g, 0.05, 0.05, -0.36, 0.06, 0);
+      E(g, 0, -0.9, 0.075, 0.072);
+    }
+  },
+  {
+    id: 'dogman', name: 'Dog-headed walker', size: 1, color: '#121110', eye: '#d8ff9a', glow: true,
+    eyes: [[0.09, -0.918, 0.009], [0.125, -0.912, 0.008]],
+    draw(g) {
+      L(g, 0.09, -0.06, -0.5, -0.12, -0.3, -0.06, -0.15, -0.13, 0);
+      L(g, 0.09, 0.06, -0.5, 0.14, -0.32, 0.1, -0.15, 0.18, 0);
+      L(g, 0.07, -0.14, -0.82, -0.2, -0.62, -0.17, -0.45);
+      P(g, -0.16, -0.5, -0.19, -0.72, -0.12, -0.86, 0.1, -0.88, 0.2, -0.75, 0.15, -0.52);
+      E(g, 0.05, -0.9, 0.075, 0.062);
+      P(g, 0.08, -0.93, 0.21, -0.895, 0.2, -0.86, 0.08, -0.85);
+      T(g, -0.0, -0.93, 0.02, -1.01, 0.05, -0.94); T(g, 0.04, -0.94, 0.08, -1.01, 0.09, -0.93);
+      L(g, 0.07, 0.15, -0.82, 0.22, -0.64, 0.28, -0.5);
+    }
+  },
+  {
+    id: 'antlered', name: 'Antlered figure', size: 0.95, color: '#0e0d0c', eye: '#f2f2e0', glow: true,
+    eyes: [[-0.018, -0.87, 0.009], [0.018, -0.87, 0.009]],
+    draw(g) {
+      L(g, 0.05, -0.04, -0.48, -0.06, -0.24, -0.07, 0);
+      L(g, 0.05, 0.04, -0.48, 0.06, -0.24, 0.08, 0);
+      P(g, -0.09, -0.48, -0.11, -0.7, -0.07, -0.8, 0.07, -0.8, 0.11, -0.7, 0.09, -0.48);
+      L(g, 0.035, -0.08, -0.77, -0.14, -0.55, -0.15, -0.36);
+      L(g, 0.035, 0.08, -0.77, 0.14, -0.55, 0.16, -0.37);
+      E(g, 0, -0.86, 0.05, 0.07);
+      L(g, 0.018, -0.03, -0.91, -0.09, -1.02, -0.17, -1.1); L(g, 0.014, -0.09, -1.02, -0.06, -1.12); L(g, 0.014, -0.13, -1.06, -0.2, -1.04);
+      L(g, 0.018, 0.03, -0.91, 0.09, -1.02, 0.17, -1.1); L(g, 0.014, 0.09, -1.02, 0.06, -1.12); L(g, 0.014, 0.13, -1.06, 0.2, -1.04);
+    }
+  },
+  {
+    id: 'serpent', name: 'Lake serpent', size: 0.8, color: '#0d1210', eye: '#e0ffd8', glow: true, water: true,
+    eyes: [[0.46, -0.875, 0.008]],
+    draw(g) {
+      P(g, 0.18, 0.05, 0.24, -0.4, 0.29, -0.74, 0.36, -0.88, 0.47, -0.9, 0.5, -0.84, 0.41, -0.8, 0.37, -0.6, 0.35, -0.3, 0.4, 0.05);
+      E(g, -0.18, 0.02, 0.2, 0.13); E(g, -0.6, 0.02, 0.15, 0.08);
+    }
+  },
+  {
+    id: 'grey', name: 'Small grey', size: 0.5, color: '#4a5052', eye: '#020202', glow: false,
+    eyes: [[-0.055, -0.85, 0.042, 0.02, -0.45], [0.055, -0.85, 0.042, 0.02, 0.45]],
+    draw(g) {
+      L(g, 0.035, -0.04, -0.4, -0.05, 0); L(g, 0.035, 0.04, -0.4, 0.05, 0);
+      P(g, -0.09, -0.38, -0.11, -0.6, -0.07, -0.7, 0.07, -0.7, 0.11, -0.6, 0.09, -0.38);
+      L(g, 0.03, -0.09, -0.66, -0.14, -0.48, -0.15, -0.32); L(g, 0.03, 0.09, -0.66, 0.14, -0.48, 0.15, -0.32);
+      E(g, 0, -0.86, 0.135, 0.15); T(g, -0.1, -0.83, 0, -0.71, 0.1, -0.83);
+    }
+  },
+  {
+    id: 'owl', name: 'Great owl', size: 0.6, color: '#15120f', eye: '#ffb347', glow: true,
+    eyes: [[-0.07, -0.86, 0.032], [0.07, -0.86, 0.032]],
+    draw(g) {
+      E(g, 0, -0.45, 0.24, 0.42);
+      P(g, -0.24, -0.6, -0.3, -0.3, -0.22, -0.06, -0.12, -0.25);
+      P(g, 0.24, -0.6, 0.3, -0.3, 0.22, -0.06, 0.12, -0.25);
+      E(g, 0, -0.84, 0.18, 0.14);
+      T(g, -0.16, -0.9, -0.15, -1.03, -0.07, -0.95); T(g, 0.16, -0.9, 0.15, -1.03, 0.07, -0.95);
+      L(g, 0.03, -0.06, -0.06, -0.08, 0); L(g, 0.03, 0.06, -0.06, 0.08, 0);
+    }
+  },
+  {
+    id: 'spined', name: 'Spined crawler', size: 0.45, color: '#141210', eye: '#ff4030', glow: true,
+    eyes: [[0.79, -0.63, 0.02]],
+    draw(g) {
+      L(g, 0.08, -0.5, -0.5, -0.55, -0.22, -0.62, 0); L(g, 0.08, -0.35, -0.5, -0.3, -0.22, -0.38, 0);
+      L(g, 0.08, 0.42, -0.55, 0.47, -0.25, 0.42, 0); L(g, 0.08, 0.26, -0.55, 0.31, -0.22, 0.23, 0);
+      P(g, -0.72, -0.55, -0.42, -0.86, 0, -0.96, 0.4, -0.82, 0.62, -0.62, 0.55, -0.45, -0.62, -0.42);
+      for (let i = 0; i < 7; i++) { const x = -0.5 + i * 0.15, y = -0.88 - Math.sin((i + 0.5) / 7 * Math.PI) * 0.07; T(g, x - 0.04, y + 0.06, x, y - 0.12, x + 0.04, y + 0.06); }
+      E(g, 0.72, -0.6, 0.13, 0.09, 0.2); T(g, 0.7, -0.55, 0.88, -0.5, 0.74, -0.49);
+    }
+  },
+  {
+    id: 'shadow', name: 'Shadow figure', size: 0.95, color: '#030303', eye: '#000000', glow: false,
+    eyes: [],
+    draw(g) {
+      P(g, -0.15, 0, -0.17, -0.5, -0.13, -0.8, -0.06, -0.86, 0.06, -0.86, 0.13, -0.8, 0.17, -0.5, 0.15, 0);
+      E(g, 0, -0.9, 0.055, 0.065);
+      E(g, 0, -0.952, 0.15, 0.026);
+      T(g, -0.07, -0.955, -0.06, -1.03, 0.06, -1.03, 0.07, -0.955);
+    }
+  },
+  {
+    id: 'cat', name: 'Black cat', size: 0.4, color: '#0b0a0a', eye: '#e8ff70', glow: true,
+    eyes: [[0.83, -0.86, 0.022], [0.92, -0.85, 0.02]],
+    draw(g) {
+      L(g, 0.07, -0.78, -0.62, -1.05, -0.5, -1.22, -0.22, -1.12, -0.04);
+      L(g, 0.1, -0.6, -0.55, -0.62, -0.25, -0.58, 0); L(g, 0.1, -0.45, -0.55, -0.42, -0.25, -0.46, 0);
+      L(g, 0.1, 0.48, -0.6, 0.5, -0.28, 0.56, 0); L(g, 0.1, 0.35, -0.6, 0.33, -0.28, 0.36, 0);
+      P(g, -0.82, -0.56, -0.6, -0.76, -0.1, -0.8, 0.42, -0.84, 0.66, -0.72, 0.6, -0.5, -0.7, -0.45);
+      E(g, 0.84, -0.82, 0.15, 0.125);
+      T(g, 0.74, -0.9, 0.76, -1.02, 0.84, -0.93); T(g, 0.88, -0.93, 0.95, -1.02, 0.96, -0.88);
+    }
+  },
+  {
+    id: 'crawler', name: 'Long-limbed crawler', size: 0.55, color: '#8a877e', eye: '#f4f0d8', glow: true,
+    eyes: [[0.47, -0.64, 0.012]],
+    draw(g) {
+      L(g, 0.05, -0.38, -0.72, -0.6, -0.98, -0.76, -0.4, -0.82, 0);
+      L(g, 0.05, -0.32, -0.7, -0.46, -0.95, -0.56, -0.4, -0.53, 0);
+      P(g, -0.42, -0.7, -0.2, -0.86, 0.1, -0.88, 0.32, -0.8, 0.3, -0.72, 0.05, -0.74, -0.38, -0.64);
+      L(g, 0.04, 0.28, -0.78, 0.5, -0.99, 0.7, -0.4, 0.73, 0);
+      L(g, 0.04, 0.22, -0.76, 0.38, -1.0, 0.5, -0.4, 0.48, 0);
+      L(g, 0.04, 0.32, -0.78, 0.4, -0.7); E(g, 0.43, -0.65, 0.08, 0.07);
+    }
+  }
+];
+// ---- end creatures ----
+const sceneById=id=>SCENES.find(x=>x.id===id)||SCENES[0];
+const creatureById=id=>CREATURES.find(x=>x.id===id)||null;
+const strSeed=t=>{let h=7;for(const ch of t)h=Math.imul(h^ch.charCodeAt(0),16777619);return h;};
+const layerCache={};
+function layers(sc){
+  if(layerCache[sc.id])return layerCache[sc.id];
+  const bg=mk(SW,SH),fg=mk(SW,SH);
+  sc.bg(bg.getContext('2d'),rng(strSeed(sc.id)));sc.fg(fg.getContext('2d'),rng(strSeed(sc.id)+1));
+  return layerCache[sc.id]={bg,fg};
+}
+// Where the creature stands, how big a 7 ft figure is there, and the scene's light and fog.
+const usePhoto=()=>S.scene==='photo'&&photo?photo:null;
+function setting(){
+  const ph=usePhoto();
+  if(ph){const w=ph.width,h=ph.height;
+    return {w,h,x:S.cx??w*.55,y:S.cy??h*.88,base:h*.5,horizon:null,haze:'90,90,90',hazeA:0,light:'#d8d8d0',water:null};}
+  const sc=sceneById(S.scene);
+  return {w:SW,h:SH,x:S.cx??sc.spot.x,y:S.cy??sc.spot.y,base:sc.spot.h,spotY:sc.spot.y,horizon:sc.horizon,haze:sc.haze,hazeA:sc.hazeA,light:sc.light,water:sc.water??null};
+}
+function drawCreature(g,cr,st){
+  // Shrink toward the horizon so a creature dragged into the distance stays in proportion.
+  const persp=st.horizon==null?1:Math.max(.12,(st.y-st.horizon)/(st.spotY-st.horizon));
+  const h=st.base*cr.size*S.csize*persp,x=st.x,y=st.y;
+  const depth=st.horizon==null?0:Math.min(1,Math.max(0,(st.h-y)/(st.h-st.horizon)));
+  const fog=Math.min(.85,depth*st.hazeA);
+  const wet=cr.water||(st.water!=null&&y>st.water);
+  const wide=cr.size<.6&&!cr.eyes.some(e=>Math.abs(e[0])<.2)?.9:.3;
+  g.save();
+  if(wet){g.strokeStyle='rgba(205,220,215,.2)';g.lineWidth=Math.max(1,h*.006);
+    for(let i=1;i<=3;i++){g.beginPath();g.ellipse(x,y,h*wide*.7*i*.55,h*.025*i,0,0,Math.PI*2);g.stroke();}}
+  else{g.fillStyle='rgba(0,0,0,.38)';g.beginPath();g.ellipse(x,y,h*wide,h*.035,0,0,Math.PI*2);g.fill();}
+  g.translate(x,y);g.scale(S.flip?-h:h,h);
+  g.beginPath();g.rect(-3,-3,6,wet?3:3.02);g.clip();
+  g.save();g.translate(-.012,-.008);g.globalAlpha=.35;g.fillStyle=g.strokeStyle=st.light;cr.draw(g);g.restore();
+  g.fillStyle=g.strokeStyle=cr.color;cr.draw(g);
+  if(fog>0){g.globalAlpha=fog;g.fillStyle=g.strokeStyle=`rgb(${st.haze})`;cr.draw(g);g.globalAlpha=1;}
+  for(const [ex,ey,rx,ry=rx,rot=0] of cr.eyes){
+    g.save();g.globalAlpha=1-fog*.6;if(cr.glow){g.shadowColor=cr.eye;g.shadowBlur=Math.max(2,h*.04);}
+    g.fillStyle=cr.eye;g.beginPath();g.ellipse(ex,ey,rx,ry,rot,0,Math.PI*2);g.fill();g.restore();
+  }
+  g.restore();
+}
+function compose(){
+  const st=setting(),c=mk(st.w,st.h),g=c.getContext('2d');
+  const ph=usePhoto(),L=ph?null:layers(sceneById(S.scene));
+  g.drawImage(ph||L.bg,0,0);
+  const cr=creatureById(S.creature);
+  if(cr)drawCreature(g,cr,st);
+  if(L)g.drawImage(L.fg,0,0);
   return c;
 }
+function aimAtCreature(){const st=setting(),cr=creatureById(S.creature);const h=st.base*(cr?cr.size:1)*S.csize;
+  S.fx=st.x/st.w;S.fy=Math.max(0,(st.y-h*.45))/st.h;}
 
 /* pipeline */
 function mk(w,h){const c=document.createElement('canvas');c.width=w;c.height=h;return c;}
@@ -356,11 +836,11 @@ function drawStamp(g,W,H,P,r){
 }
 
 async function render(){
-  if(!src)return;const my=++token;const P=PRESETS[S.preset];const W=P.w,H=P.h;
+  src=compose();const my=++token;const P=PRESETS[S.preset];const W=P.w,H=P.h;
   $('busy').classList.add('on');
   const r=rng(S.seed);
   /* crop to aspect around the aim point */
-  const asp=W/H,cr=cropToAspect(src.width,src.height,asp,S.zoom,S.fx,S.fy);
+  const asp=W/H,cr=cropToAspect(src.width,src.height,asp,S.zoom,S.fx,S.fy);lastCrop={...cr,sw:src.width,sh:src.height};
   const clean=$('clean');clean.width=W;clean.height=H;
   const cg=clean.getContext('2d');cg.imageSmoothingQuality='high';cg.drawImage(src,cr.x,cr.y,cr.w,cr.h,0,0,W,H);
   /* digital zoom: sample at low resolution, then stretch */
@@ -426,13 +906,41 @@ async function render(){
 }
 function queue(ms=140){clearTimeout(timer);timer=setTimeout(()=>render().catch(e=>{$('busy').classList.remove('on');$('msg').textContent='Something went wrong developing that one. Try another take.';console.error(e);}),ms);}
 
-/* source */
-function useSample(){src=drawSample();S.fx=.56;S.fy=.5;$('srcnote').textContent='Sample scene drawn by the page. Upload your own photo to use it instead.';queue(0);}
-$('sample').onclick=useSample;
+/* source, scene and creature controls */
+const sceneNote='Scene and creature drawn by the page. Drag to move the creature, or upload a photo to put one in it.';
+function fillSelects(){
+  $('scene').innerHTML=(photo?'<option value="photo">Your photo</option>':'')+SCENES.map(x=>`<option value="${x.id}">${x.name}</option>`).join('');
+  $('creature').innerHTML='<option value="">No creature</option>'+CREATURES.map(x=>`<option value="${x.id}">${x.name}</option>`).join('');
+  $('scene').value=S.scene;$('creature').value=S.creature||'';
+}
+function syncPlace(){
+  $('s-csize').value=S.csize;$('o-csize').textContent=(+S.csize).toFixed(1)+'×';
+  $('mode-c').setAttribute('aria-pressed',S.drag==='creature');$('mode-a').setAttribute('aria-pressed',S.drag==='aim');
+  const has=!!S.creature;for(const id of ['s-csize','flip','place','mode-c'])$(id).disabled=!has;
+}
+function newPlace(){S.cx=S.cy=null;aimAtCreature();}
+$('scene').addEventListener('change',e=>{
+  const v=e.target.value;
+  S.scene=v;
+  $('srcnote').textContent=v==='photo'?'Your photo. It stays on this device.':sceneNote;
+  newPlace();queue(0);
+});
+$('creature').addEventListener('change',e=>{S.creature=e.target.value;if(!S.creature)S.drag='aim';else S.drag='creature';newPlace();syncPlace();queue(0);});
+$('s-csize').addEventListener('input',e=>{S.csize=+e.target.value;$('o-csize').textContent=S.csize.toFixed(1)+'×';queue();});
+$('flip').onclick=()=>{S.flip=!S.flip;queue(0);};
+$('place').onclick=()=>{S.csize=1;newPlace();syncPlace();queue(0);};
+$('mode-c').onclick=()=>{S.drag='creature';syncPlace();};
+$('mode-a').onclick=()=>{S.drag='aim';syncPlace();};
+$('shuffle').onclick=()=>{
+  S.scene=SCENES[(Math.random()*SCENES.length)|0].id;
+  S.creature=CREATURES[(Math.random()*CREATURES.length)|0].id;S.flip=Math.random()<.5;S.csize=1;S.drag='creature';
+  fillSelects();syncPlace();newPlace();$('srcnote').textContent=sceneNote;queue(0);
+};
 $('file').addEventListener('change',async e=>{
   const fl=e.target.files&&e.target.files[0];if(!fl)return;
   try{
-    src=await loadImageFile(fl,2400);S.fx=.5;S.fy=.5;$('srcnote').textContent='Your photo. It stays on this device.';$('msg').textContent='';queue(0);
+    photo=await loadImageFile(fl,2400);S.scene='photo';fillSelects();newPlace();
+    $('srcnote').textContent='Your photo. It stays on this device.';$('msg').textContent='';queue(0);
   }catch(err){$('msg').textContent='That file could not be opened as a picture. JPEG, PNG or WebP work best.';}
   e.target.value='';
 });
@@ -442,12 +950,26 @@ $('take').onclick=()=>{
   syncUI();queue(0);
 };
 
-/* aim by dragging */
+/* dragging: move the creature, or aim the camera */
 {const st=$('stage');let p=null;
- st.addEventListener('pointerdown',e=>{p={x:e.clientX,y:e.clientY,fx:S.fx,fy:S.fy};st.setPointerCapture(e.pointerId);st.style.cursor='grabbing';});
+ const toSource=e=>{const r=st.getBoundingClientRect(),c=lastCrop;if(!c)return null;
+   return {x:c.x+(e.clientX-r.left)/r.width*c.w,y:c.y+(e.clientY-r.top)/r.height*c.h};};
+ st.addEventListener('pointerdown',e=>{
+   const s0=setting();p={x:e.clientX,y:e.clientY,fx:S.fx,fy:S.fy,cx:s0.x,cy:s0.y,src:toSource(e),moved:false};
+   st.setPointerCapture(e.pointerId);st.style.cursor='grabbing';});
  st.addEventListener('pointermove',e=>{if(!p)return;const r=st.getBoundingClientRect();
-   S.fx=Math.min(1,Math.max(0,p.fx-(e.clientX-p.x)/r.width/S.zoom));S.fy=Math.min(1,Math.max(0,p.fy-(e.clientY-p.y)/r.height/S.zoom));queue(90);});
- const up=()=>{if(p){p=null;st.style.cursor='';queue(0);}};st.addEventListener('pointerup',up);st.addEventListener('pointercancel',up);}
+   if(Math.abs(e.clientX-p.x)+Math.abs(e.clientY-p.y)>4)p.moved=true;
+   if(S.drag==='creature'&&S.creature&&lastCrop){
+     const k=lastCrop.w/r.width,s0=setting();
+     S.cx=Math.min(s0.w,Math.max(0,p.cx+(e.clientX-p.x)*k));S.cy=Math.min(s0.h,Math.max(s0.horizon==null?0:s0.horizon+4,p.cy+(e.clientY-p.y)*k));
+   }else{
+     S.fx=Math.min(1,Math.max(0,p.fx-(e.clientX-p.x)/r.width/S.zoom));S.fy=Math.min(1,Math.max(0,p.fy-(e.clientY-p.y)/r.height/S.zoom));
+   }
+   queue(90);});
+ const up=e=>{if(!p)return;
+   if(!p.moved&&S.drag==='creature'&&S.creature&&p.src){const s0=setting();S.cx=p.src.x;S.cy=Math.max(s0.horizon==null?0:s0.horizon+4,p.src.y);}
+   p=null;st.style.cursor='';queue(0);};
+ st.addEventListener('pointerup',up);st.addEventListener('pointercancel',()=>{p=null;st.style.cursor='';});}
 
 /* compare */
 {const st=$('stage'),b=$('cmp');const on=e=>{e.preventDefault();st.classList.add('cmp');},off=()=>st.classList.remove('cmp');
@@ -464,8 +986,8 @@ async function save(kind){
 }
 $('png').onclick=()=>save('png');$('jpg').onclick=()=>save('jpg');
 
-syncUI();
-const start=()=>useSample();
+syncUI();fillSelects();syncPlace();aimAtCreature();
+const start=()=>queue(0);
 (document.fonts&&document.fonts.load?Promise.race([document.fonts.load('20px "Share Tech Mono"'),new Promise(r=>setTimeout(r,1500))]):Promise.resolve()).then(start,start);
 }
 </script>

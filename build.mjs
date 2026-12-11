@@ -2,6 +2,7 @@
 // one self-contained HTML file.
 //
 //   src/<slug>/index.html   source; its script has a line:  // @use random frame save
+//                           and may have:  // @local scenes  (pastes src/<slug>/scenes.js)
 //   lib/<name>.js           shared module; `export` keywords are stripped when inlined;
 //                           a `// @needs other` line pulls in another module first
 //   site/instruments/<slug>/index.html   built output (committed; site/ is what gets served)
@@ -29,12 +30,25 @@ function resolve(names, seen = new Set(), order = []) {
   return order;
 }
 
+const strip = src => src.replace(/^export (async function|function|const|let|class) /gm, '$1 ').replace(/^\/\/ @needs .+\n/gm, '').trim();
+
+function inlineLocal(html, slug) {
+  return html.replace(/^([ \t]*)\/\/ @local (.+)$/gm, (_, ind, names) => names.trim().split(/\s+/).map(n => {
+    const file = join(root, 'src', slug, `${n}.js`);
+    if (!existsSync(file)) throw new Error(`src/${slug}/${n}.js not found`);
+    const src = readFileSync(file, 'utf8');
+    if (/^\s*import\s/m.test(src)) throw new Error(`src/${slug}/${n}.js uses import`);
+    return `// ---- src/${slug}/${n}.js ----\n${strip(src)}\n// ---- end ${n} ----`;
+  }).join('\n'));
+}
+
 function inline(html, slug) {
+  html = inlineLocal(html, slug);
   const m = html.match(/^([ \t]*)\/\/ @use (.+)$/m);
   if (!m) return html;
   const mods = resolve(m[2].trim().split(/\s+/));
   const body = mods.map(([n, src]) =>
-    `// ---- lib/${n}.js ----\n` + src.replace(/^export (async function|function|const|let|class) /gm, '$1 ').replace(/^\/\/ @needs .+\n/gm, '').trim()
+    `// ---- lib/${n}.js ----\n` + strip(src)
   ).join('\n\n');
   if (/^export /m.test(body)) throw new Error(`${slug}: a lib module has an export form the build does not strip`);
   return html.replace(m[0], `// Built from shared lib/ modules: ${mods.map(x => x[0]).join(', ')}. Edit src/${slug}/, then run node build.mjs.\n${body}\n// ---- end lib ----`);
