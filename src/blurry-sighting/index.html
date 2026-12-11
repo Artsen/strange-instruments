@@ -35,7 +35,13 @@ aside{background:var(--panel);border:1px solid var(--line);border-radius:10px;pa
 h2{font:800 22px/1.1 "Big Shoulders Display",Impact,sans-serif;margin:4px 0 10px;letter-spacing:.02em}
 .presets{display:grid;grid-template-columns:repeat(auto-fill,minmax(118px,1fr));gap:6px;margin-bottom:16px}
 .presets button{font-size:14px;padding:0 10px}
-.presets button[aria-pressed=true]{background:var(--moss);border-color:#6f8a73}
+.presets button[aria-pressed=true],.seg button[aria-pressed=true]{background:var(--moss);border-color:#6f8a73}
+.pick{display:grid;grid-template-columns:5.5em minmax(0,1fr);align-items:center;gap:8px;min-height:48px}
+.pick label{font-size:14px;color:var(--dim)}
+select{font:16px Inter,sans-serif;background:#0b100d;color:var(--ink);border:1px solid var(--line);border-radius:6px;padding:0 10px;min-height:44px;width:100%}
+select:focus-visible{outline:2px solid var(--acc);outline-offset:2px}
+.seg{display:grid;grid-template-columns:1fr 1fr;gap:6px;margin:6px 0 4px}
+.seg button{font-size:14px;padding:0 8px}
 .row{display:grid;grid-template-columns:8.5em minmax(0,1fr) 2.6em;align-items:center;gap:8px;min-height:44px}
 .row label{font-size:14px;color:var(--dim)}
 .row output{font:13px "Share Tech Mono",monospace;text-align:right;color:var(--dim)}
@@ -63,10 +69,10 @@ footer{padding:0 max(16px,4vw) 28px;color:var(--dim);font-size:13px}
 <canvas id="clean" aria-hidden="true"></canvas>
 <div class="busy" id="busy">developing…</div>
 </div>
-<p class="hint" id="srcnote">Sample scene drawn by the page. Upload your own photo to use it instead.</p>
+<p class="hint" id="srcnote">Scene and creature drawn by the page. Drag to move the creature, or upload a photo to put one in it.</p>
 <div class="bar">
 <label class="file">Upload photo<input type="file" id="file" accept="image/*"></label>
-<button id="sample" type="button">Sample scene</button>
+<button id="shuffle" type="button">Shuffle scene and creature</button>
 <button id="take" type="button">Another take</button>
 <button id="cmp" type="button">Hold to compare</button>
 </div>
@@ -77,6 +83,13 @@ footer{padding:0 max(16px,4vw) 28px;color:var(--dim);font-size:13px}
 <p class="msg" id="msg" role="status"></p>
 </section>
 <aside>
+<h2>Sighting</h2>
+<div class="pick"><label for="scene">Scene</label><select id="scene"></select></div>
+<div class="pick"><label for="creature">Creature</label><select id="creature"></select></div>
+<div class="row"><label for="s-csize">Creature size</label><input type="range" id="s-csize" min="0.3" max="2.5" step="0.05" value="1"><output id="o-csize">1.0×</output></div>
+<div class="seg" role="group" aria-label="Dragging the picture"><button type="button" id="mode-c" aria-pressed="true">Drag moves creature</button><button type="button" id="mode-a" aria-pressed="false">Drag aims camera</button></div>
+<div class="bar" style="margin-top:6px"><button type="button" id="flip">Flip creature</button><button type="button" id="place">Put it back</button></div>
+<hr>
 <h2>Camera</h2>
 <div class="presets" id="presets"></div>
 <h2>Conditions</h2>
@@ -117,8 +130,8 @@ const SL=[
   ['jpeg','Re-saves',0,15,1,v=>v],
   ['zoom','Zoom',1,6,.05,v=>v.toFixed(1)+'×']
 ];
-const S={preset:'trail',fx:.56,fy:.5,seed:7,...PRESETS.trail.d};
-let src=null,lastBlob=null,token=0,timer=0;
+const S={preset:'trail',fx:.56,fy:.5,seed:7,...PRESETS.trail.d,scene:'pines',creature:'walker',cx:null,cy:null,csize:1,flip:false,drag:'creature'};
+let src=null,photo=null,lastBlob=null,lastCrop=null,token=0,timer=0;
 
 /* presets and sliders */
 $('presets').innerHTML=Object.entries(PRESETS).map(([k,p])=>`<button type="button" data-p="${k}" aria-pressed="${k===S.preset}">${p.name}</button>`).join('');
@@ -141,29 +154,61 @@ for(const id of ['stamp','mark','when','cam'])$(id).addEventListener('input',()=
 {const d=new Date();d.setHours(3,14,52,0);const p=n=>String(n).padStart(2,'0');
  $('when').value=`${d.getFullYear()}-${p(d.getMonth()+1)}-${p(d.getDate())}T03:14:52`;}
 
-/* sample scene */
-function drawSample(){
-  const c=document.createElement('canvas');c.width=1600;c.height=1000;const g=c.getContext('2d');const r=rng(42);
-  let gr=g.createLinearGradient(0,0,0,1000);gr.addColorStop(0,'#2a3a30');gr.addColorStop(.55,'#121b16');gr.addColorStop(1,'#07090a');
-  g.fillStyle=gr;g.fillRect(0,0,1600,1000);
-  const layers=[['#3a4a40',18,12,30],['#26332b',12,26,46],['#141c17',8,46,80]];
-  for(const [col,n,w0,w1] of layers){
-    g.fillStyle=col;
-    for(let i=0;i<n;i++){const x=r()*1650-25,w=w0+r()*(w1-w0);g.beginPath();g.moveTo(x,0);g.lineTo(x+w,0);g.lineTo(x+w*1.15,1000);g.lineTo(x-w*.15,1000);g.fill();}
+/* scenes and creatures */
+// @local scenes creatures
+const sceneById=id=>SCENES.find(x=>x.id===id)||SCENES[0];
+const creatureById=id=>CREATURES.find(x=>x.id===id)||null;
+const strSeed=t=>{let h=7;for(const ch of t)h=Math.imul(h^ch.charCodeAt(0),16777619);return h;};
+const layerCache={};
+function layers(sc){
+  if(layerCache[sc.id])return layerCache[sc.id];
+  const bg=mk(SW,SH),fg=mk(SW,SH);
+  sc.bg(bg.getContext('2d'),rng(strSeed(sc.id)));sc.fg(fg.getContext('2d'),rng(strSeed(sc.id)+1));
+  return layerCache[sc.id]={bg,fg};
+}
+// Where the creature stands, how big a 7 ft figure is there, and the scene's light and fog.
+const usePhoto=()=>S.scene==='photo'&&photo?photo:null;
+function setting(){
+  const ph=usePhoto();
+  if(ph){const w=ph.width,h=ph.height;
+    return {w,h,x:S.cx??w*.55,y:S.cy??h*.88,base:h*.5,horizon:null,haze:'90,90,90',hazeA:0,light:'#d8d8d0',water:null};}
+  const sc=sceneById(S.scene);
+  return {w:SW,h:SH,x:S.cx??sc.spot.x,y:S.cy??sc.spot.y,base:sc.spot.h,spotY:sc.spot.y,horizon:sc.horizon,haze:sc.haze,hazeA:sc.hazeA,light:sc.light,water:sc.water??null};
+}
+function drawCreature(g,cr,st){
+  // Shrink toward the horizon so a creature dragged into the distance stays in proportion.
+  const persp=st.horizon==null?1:Math.max(.12,(st.y-st.horizon)/(st.spotY-st.horizon));
+  const h=st.base*cr.size*S.csize*persp,x=st.x,y=st.y;
+  const depth=st.horizon==null?0:Math.min(1,Math.max(0,(st.h-y)/(st.h-st.horizon)));
+  const fog=Math.min(.85,depth*st.hazeA);
+  const wet=cr.water||(st.water!=null&&y>st.water);
+  const wide=cr.size<.6&&!cr.eyes.some(e=>Math.abs(e[0])<.2)?.9:.3;
+  g.save();
+  if(wet){g.strokeStyle='rgba(205,220,215,.2)';g.lineWidth=Math.max(1,h*.006);
+    for(let i=1;i<=3;i++){g.beginPath();g.ellipse(x,y,h*wide*.7*i*.55,h*.025*i,0,0,Math.PI*2);g.stroke();}}
+  else{g.fillStyle='rgba(0,0,0,.38)';g.beginPath();g.ellipse(x,y,h*wide,h*.035,0,0,Math.PI*2);g.fill();}
+  g.translate(x,y);g.scale(S.flip?-h:h,h);
+  g.beginPath();g.rect(-3,-3,6,wet?3:3.02);g.clip();
+  g.save();g.translate(-.012,-.008);g.globalAlpha=.35;g.fillStyle=g.strokeStyle=st.light;cr.draw(g);g.restore();
+  g.fillStyle=g.strokeStyle=cr.color;cr.draw(g);
+  if(fog>0){g.globalAlpha=fog;g.fillStyle=g.strokeStyle=`rgb(${st.haze})`;cr.draw(g);g.globalAlpha=1;}
+  for(const [ex,ey,rx,ry=rx,rot=0] of cr.eyes){
+    g.save();g.globalAlpha=1-fog*.6;if(cr.glow){g.shadowColor=cr.eye;g.shadowBlur=Math.max(2,h*.04);}
+    g.fillStyle=cr.eye;g.beginPath();g.ellipse(ex,ey,rx,ry,rot,0,Math.PI*2);g.fill();g.restore();
   }
-  g.fillStyle='#0b0f0c';g.beginPath();g.moveTo(0,760);g.bezierCurveTo(400,700,900,800,1600,730);g.lineTo(1600,1000);g.lineTo(0,1000);g.fill();
-  /* the figure, half behind a trunk */
-  g.save();g.translate(900,770);g.fillStyle='#050706';
-  g.beginPath();g.moveTo(-30,0);g.bezierCurveTo(-60,-120,-80,-260,-55,-360);g.bezierCurveTo(-45,-420,-20,-450,5,-450);
-  g.bezierCurveTo(35,-450,55,-415,60,-360);g.bezierCurveTo(95,-300,90,-150,70,0);g.closePath();g.fill();
-  g.beginPath();g.moveTo(-58,-330);g.bezierCurveTo(-110,-260,-120,-160,-105,-90);g.lineTo(-90,-92);g.bezierCurveTo(-95,-170,-80,-250,-45,-300);g.fill();
-  g.fillStyle='#d9ffd2';g.shadowColor='#d9ffd2';g.shadowBlur=14;
-  g.beginPath();g.arc(-12,-405,4.5,0,7);g.fill();g.beginPath();g.arc(18,-404,4.5,0,7);g.fill();g.restore();
-  g.fillStyle='#101612';g.beginPath();g.moveTo(940,0);g.lineTo(1010,0);g.lineTo(1030,1000);g.lineTo(930,1000);g.fill();
-  const fog=g.createLinearGradient(0,600,0,900);fog.addColorStop(0,'rgba(120,140,128,0)');fog.addColorStop(.6,'rgba(120,140,128,.16)');fog.addColorStop(1,'rgba(120,140,128,0)');
-  g.fillStyle=fog;g.fillRect(0,600,1600,300);
+  g.restore();
+}
+function compose(){
+  const st=setting(),c=mk(st.w,st.h),g=c.getContext('2d');
+  const ph=usePhoto(),L=ph?null:layers(sceneById(S.scene));
+  g.drawImage(ph||L.bg,0,0);
+  const cr=creatureById(S.creature);
+  if(cr)drawCreature(g,cr,st);
+  if(L)g.drawImage(L.fg,0,0);
   return c;
 }
+function aimAtCreature(){const st=setting(),cr=creatureById(S.creature);const h=st.base*(cr?cr.size:1)*S.csize;
+  S.fx=st.x/st.w;S.fy=Math.max(0,(st.y-h*.45))/st.h;}
 
 /* pipeline */
 function mk(w,h){const c=document.createElement('canvas');c.width=w;c.height=h;return c;}
@@ -205,11 +250,11 @@ function drawStamp(g,W,H,P,r){
 }
 
 async function render(){
-  if(!src)return;const my=++token;const P=PRESETS[S.preset];const W=P.w,H=P.h;
+  src=compose();const my=++token;const P=PRESETS[S.preset];const W=P.w,H=P.h;
   $('busy').classList.add('on');
   const r=rng(S.seed);
   /* crop to aspect around the aim point */
-  const asp=W/H,cr=cropToAspect(src.width,src.height,asp,S.zoom,S.fx,S.fy);
+  const asp=W/H,cr=cropToAspect(src.width,src.height,asp,S.zoom,S.fx,S.fy);lastCrop={...cr,sw:src.width,sh:src.height};
   const clean=$('clean');clean.width=W;clean.height=H;
   const cg=clean.getContext('2d');cg.imageSmoothingQuality='high';cg.drawImage(src,cr.x,cr.y,cr.w,cr.h,0,0,W,H);
   /* digital zoom: sample at low resolution, then stretch */
@@ -275,13 +320,41 @@ async function render(){
 }
 function queue(ms=140){clearTimeout(timer);timer=setTimeout(()=>render().catch(e=>{$('busy').classList.remove('on');$('msg').textContent='Something went wrong developing that one. Try another take.';console.error(e);}),ms);}
 
-/* source */
-function useSample(){src=drawSample();S.fx=.56;S.fy=.5;$('srcnote').textContent='Sample scene drawn by the page. Upload your own photo to use it instead.';queue(0);}
-$('sample').onclick=useSample;
+/* source, scene and creature controls */
+const sceneNote='Scene and creature drawn by the page. Drag to move the creature, or upload a photo to put one in it.';
+function fillSelects(){
+  $('scene').innerHTML=(photo?'<option value="photo">Your photo</option>':'')+SCENES.map(x=>`<option value="${x.id}">${x.name}</option>`).join('');
+  $('creature').innerHTML='<option value="">No creature</option>'+CREATURES.map(x=>`<option value="${x.id}">${x.name}</option>`).join('');
+  $('scene').value=S.scene;$('creature').value=S.creature||'';
+}
+function syncPlace(){
+  $('s-csize').value=S.csize;$('o-csize').textContent=(+S.csize).toFixed(1)+'×';
+  $('mode-c').setAttribute('aria-pressed',S.drag==='creature');$('mode-a').setAttribute('aria-pressed',S.drag==='aim');
+  const has=!!S.creature;for(const id of ['s-csize','flip','place','mode-c'])$(id).disabled=!has;
+}
+function newPlace(){S.cx=S.cy=null;aimAtCreature();}
+$('scene').addEventListener('change',e=>{
+  const v=e.target.value;
+  S.scene=v;
+  $('srcnote').textContent=v==='photo'?'Your photo. It stays on this device.':sceneNote;
+  newPlace();queue(0);
+});
+$('creature').addEventListener('change',e=>{S.creature=e.target.value;if(!S.creature)S.drag='aim';else S.drag='creature';newPlace();syncPlace();queue(0);});
+$('s-csize').addEventListener('input',e=>{S.csize=+e.target.value;$('o-csize').textContent=S.csize.toFixed(1)+'×';queue();});
+$('flip').onclick=()=>{S.flip=!S.flip;queue(0);};
+$('place').onclick=()=>{S.csize=1;newPlace();syncPlace();queue(0);};
+$('mode-c').onclick=()=>{S.drag='creature';syncPlace();};
+$('mode-a').onclick=()=>{S.drag='aim';syncPlace();};
+$('shuffle').onclick=()=>{
+  S.scene=SCENES[(Math.random()*SCENES.length)|0].id;
+  S.creature=CREATURES[(Math.random()*CREATURES.length)|0].id;S.flip=Math.random()<.5;S.csize=1;S.drag='creature';
+  fillSelects();syncPlace();newPlace();$('srcnote').textContent=sceneNote;queue(0);
+};
 $('file').addEventListener('change',async e=>{
   const fl=e.target.files&&e.target.files[0];if(!fl)return;
   try{
-    src=await loadImageFile(fl,2400);S.fx=.5;S.fy=.5;$('srcnote').textContent='Your photo. It stays on this device.';$('msg').textContent='';queue(0);
+    photo=await loadImageFile(fl,2400);S.scene='photo';fillSelects();newPlace();
+    $('srcnote').textContent='Your photo. It stays on this device.';$('msg').textContent='';queue(0);
   }catch(err){$('msg').textContent='That file could not be opened as a picture. JPEG, PNG or WebP work best.';}
   e.target.value='';
 });
@@ -291,12 +364,26 @@ $('take').onclick=()=>{
   syncUI();queue(0);
 };
 
-/* aim by dragging */
+/* dragging: move the creature, or aim the camera */
 {const st=$('stage');let p=null;
- st.addEventListener('pointerdown',e=>{p={x:e.clientX,y:e.clientY,fx:S.fx,fy:S.fy};st.setPointerCapture(e.pointerId);st.style.cursor='grabbing';});
+ const toSource=e=>{const r=st.getBoundingClientRect(),c=lastCrop;if(!c)return null;
+   return {x:c.x+(e.clientX-r.left)/r.width*c.w,y:c.y+(e.clientY-r.top)/r.height*c.h};};
+ st.addEventListener('pointerdown',e=>{
+   const s0=setting();p={x:e.clientX,y:e.clientY,fx:S.fx,fy:S.fy,cx:s0.x,cy:s0.y,src:toSource(e),moved:false};
+   st.setPointerCapture(e.pointerId);st.style.cursor='grabbing';});
  st.addEventListener('pointermove',e=>{if(!p)return;const r=st.getBoundingClientRect();
-   S.fx=Math.min(1,Math.max(0,p.fx-(e.clientX-p.x)/r.width/S.zoom));S.fy=Math.min(1,Math.max(0,p.fy-(e.clientY-p.y)/r.height/S.zoom));queue(90);});
- const up=()=>{if(p){p=null;st.style.cursor='';queue(0);}};st.addEventListener('pointerup',up);st.addEventListener('pointercancel',up);}
+   if(Math.abs(e.clientX-p.x)+Math.abs(e.clientY-p.y)>4)p.moved=true;
+   if(S.drag==='creature'&&S.creature&&lastCrop){
+     const k=lastCrop.w/r.width,s0=setting();
+     S.cx=Math.min(s0.w,Math.max(0,p.cx+(e.clientX-p.x)*k));S.cy=Math.min(s0.h,Math.max(s0.horizon==null?0:s0.horizon+4,p.cy+(e.clientY-p.y)*k));
+   }else{
+     S.fx=Math.min(1,Math.max(0,p.fx-(e.clientX-p.x)/r.width/S.zoom));S.fy=Math.min(1,Math.max(0,p.fy-(e.clientY-p.y)/r.height/S.zoom));
+   }
+   queue(90);});
+ const up=e=>{if(!p)return;
+   if(!p.moved&&S.drag==='creature'&&S.creature&&p.src){const s0=setting();S.cx=p.src.x;S.cy=Math.max(s0.horizon==null?0:s0.horizon+4,p.src.y);}
+   p=null;st.style.cursor='';queue(0);};
+ st.addEventListener('pointerup',up);st.addEventListener('pointercancel',()=>{p=null;st.style.cursor='';});}
 
 /* compare */
 {const st=$('stage'),b=$('cmp');const on=e=>{e.preventDefault();st.classList.add('cmp');},off=()=>st.classList.remove('cmp');
@@ -313,8 +400,8 @@ async function save(kind){
 }
 $('png').onclick=()=>save('png');$('jpg').onclick=()=>save('jpg');
 
-syncUI();
-const start=()=>useSample();
+syncUI();fillSelects();syncPlace();aimAtCreature();
+const start=()=>queue(0);
 (document.fonts&&document.fonts.load?Promise.race([document.fonts.load('20px "Share Tech Mono"'),new Promise(r=>setTimeout(r,1500))]):Promise.resolve()).then(start,start);
 }
 </script>

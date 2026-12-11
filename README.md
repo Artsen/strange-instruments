@@ -14,7 +14,7 @@ Small, strange browser instruments by John and Claude.
 
 | Instrument | What it does |
 | --- | --- |
-| [Blurry Sighting](site/instruments/blurry-sighting/) | Turns a photo into grainy creature evidence: trail cam, flip phone, disposable, night vision, VHS. |
+| [Blurry Sighting](site/instruments/blurry-sighting/) | Fakes grainy creature evidence. Mix 12 drawn settings with 12 creatures (drag, resize, flip), or use your own photo, then shoot it as a trail cam, flip phone, disposable, night vision or VHS. |
 
 ## Layout
 
@@ -23,8 +23,9 @@ site/                                the published site, and nothing else
 site/index.html                      gallery of instruments
 site/instruments/<slug>/index.html   built instrument: one self-contained file
 src/<slug>/index.html                instrument source (edit this)
+src/<slug>/*.js                      modules used by one instrument only
 lib/*.js                             shared, tested modules
-tests/                               tests for lib/
+tests/                               tests for lib/ and instrument modules
 build.mjs                            bakes lib/ into each instrument
 wrangler.jsonc                       Cloudflare config: serve site/ as static files
 ```
@@ -36,6 +37,8 @@ The same features keep getting rebuilt slightly differently from project to proj
 the same tested version.
 
 - A source file names what it uses with one line in its script: `// @use random frame save`.
+- Code only one instrument needs lives next to it in `src/<slug>/` and is pulled in with
+  `// @local scenes creatures`. It can still be tested from `tests/`.
 - `node build.mjs` pastes those modules in and writes `site/instruments/<slug>/index.html`,
   so each published instrument is still one file with nothing to load.
 - `node build.mjs --check` fails if a built file is out of date. `node --test` runs the tests.
