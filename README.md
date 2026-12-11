@@ -52,3 +52,12 @@ the same tested version.
 
 These first modules came out of Blurry Sighting. They are the parts the next camera
 and glitch instruments are expected to reuse.
+
+## How we work
+
+- `main` is live. Cloudflare Pages publishes it as the production site.
+- `stage` is where finished work is tried first. Cloudflare Pages gives it a preview address.
+- Every change starts on its own branch off `stage` and goes in as a pull request into
+  `stage`, one purpose per pull request (one instrument, one fix, one library module).
+- Before opening a pull request: `node --test` passes and `node build.mjs --check` is clean.
+- Once John has tried `stage` and is happy, `stage` merges into `main`.
