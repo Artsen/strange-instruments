@@ -61,3 +61,11 @@ and glitch instruments are expected to reuse.
   `stage`, one purpose per pull request (one instrument, one fix, one library module).
 - Before opening a pull request: `node --test` passes and `node build.mjs --check` is clean.
 - Once John has tried `stage` and is happy, `stage` merges into `main`.
+
+## Hosting
+
+Cloudflare Pages serves the repo as it is: the built instruments are committed, so
+there is no build step on Cloudflare.
+
+- Framework preset: None. Build command: empty. Build output directory: `/`.
+- Production branch: `main`, at instruments.h3x.xyz. Preview branch: `stage`.
