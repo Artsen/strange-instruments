@@ -1,0 +1,10 @@
+{
+  // Static site only: no Worker script. Cloudflare serves the files in site/.
+  "name": "strange-instruments",
+  "compatibility_date": "2026-12-01",
+  "assets": {
+    "directory": "./site",
+    "html_handling": "auto-trailing-slash",
+    "not_found_handling": "404-page"
+  }
+}

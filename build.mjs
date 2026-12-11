@@ -4,7 +4,7 @@
 //   src/<slug>/index.html   source; its script has a line:  // @use random frame save
 //   lib/<name>.js           shared module; `export` keywords are stripped when inlined;
 //                           a `// @needs other` line pulls in another module first
-//   instruments/<slug>/index.html   built output (committed, served as is)
+//   site/instruments/<slug>/index.html   built output (committed; site/ is what gets served)
 //
 // node build.mjs           build everything
 // node build.mjs --check   fail if any built file is out of date
@@ -45,14 +45,14 @@ for (const slug of readdirSync(join(root, 'src'))) {
   const srcFile = join(root, 'src', slug, 'index.html');
   if (!existsSync(srcFile)) continue;
   const out = inline(readFileSync(srcFile, 'utf8'), slug);
-  const outDir = join(root, 'instruments', slug), outFile = join(outDir, 'index.html');
+  const outDir = join(root, 'site', 'instruments', slug), outFile = join(outDir, 'index.html');
   const current = existsSync(outFile) ? readFileSync(outFile, 'utf8') : '';
   if (check) {
-    if (current !== out) { console.error(`out of date: instruments/${slug}/index.html`); stale++; }
+    if (current !== out) { console.error(`out of date: site/instruments/${slug}/index.html`); stale++; }
     continue;
   }
   mkdirSync(outDir, { recursive: true });
   if (current !== out) writeFileSync(outFile, out);
-  console.log(`${current === out ? 'unchanged' : 'built'}  instruments/${slug}/index.html`);
+  console.log(`${current === out ? 'unchanged' : 'built'}  site/instruments/${slug}/index.html`);
 }
 if (stale) { console.error('Run node build.mjs and commit the result.'); process.exit(1); }

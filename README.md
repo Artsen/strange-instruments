@@ -14,17 +14,19 @@ Small, strange browser instruments by John and Claude.
 
 | Instrument | What it does |
 | --- | --- |
-| [Blurry Sighting](instruments/blurry-sighting/) | Turns a photo into grainy creature evidence: trail cam, flip phone, disposable, night vision, VHS. |
+| [Blurry Sighting](site/instruments/blurry-sighting/) | Turns a photo into grainy creature evidence: trail cam, flip phone, disposable, night vision, VHS. |
 
 ## Layout
 
 ```
-index.html                      gallery of instruments
-src/<slug>/index.html           instrument source (edit this)
-lib/*.js                        shared, tested modules
-instruments/<slug>/index.html   built instrument: one self-contained file (served as is)
-tests/                          tests for lib/
-build.mjs                       bakes lib/ into each instrument
+site/                                the published site, and nothing else
+site/index.html                      gallery of instruments
+site/instruments/<slug>/index.html   built instrument: one self-contained file
+src/<slug>/index.html                instrument source (edit this)
+lib/*.js                             shared, tested modules
+tests/                               tests for lib/
+build.mjs                            bakes lib/ into each instrument
+wrangler.jsonc                       Cloudflare config: serve site/ as static files
 ```
 
 ## The shared library
@@ -34,7 +36,7 @@ The same features keep getting rebuilt slightly differently from project to proj
 the same tested version.
 
 - A source file names what it uses with one line in its script: `// @use random frame save`.
-- `node build.mjs` pastes those modules in and writes `instruments/<slug>/index.html`,
+- `node build.mjs` pastes those modules in and writes `site/instruments/<slug>/index.html`,
   so each published instrument is still one file with nothing to load.
 - `node build.mjs --check` fails if a built file is out of date. `node --test` runs the tests.
 - No dependencies and no bundler: Node is the only tool. Modules use plain `export`,
@@ -64,8 +66,9 @@ and glitch instruments are expected to reuse.
 
 ## Hosting
 
-Cloudflare Pages serves the repo as it is: the built instruments are committed, so
-there is no build step on Cloudflare.
+A Cloudflare Worker serves `site/` as static files (`wrangler.jsonc`). The built
+instruments are committed, so Cloudflare runs no build step; sources, tests and
+Node files are outside `site/` and never published.
 
-- Framework preset: None. Build command: empty. Build output directory: `/`.
-- Production branch: `main`, at instruments.h3x.xyz. Preview branch: `stage`.
+- Build command: empty. Deploy command: `npx wrangler deploy`.
+- `main` deploys to instruments.h3x.xyz. `stage` gets a preview build.
