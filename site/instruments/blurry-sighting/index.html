@@ -999,6 +999,9 @@ function preview(){
  st.addEventListener('pointerup',end(true));st.addEventListener('pointercancel',end(false));
  st.addEventListener('lostpointercapture',end(false));}
 
+/* read-only view for the browser test in tests/browser/ */
+globalThis.blurrySighting={get state(){return {...S,...setting()};},get crop(){return lastCrop&&{...lastCrop};}};
+
 /* compare */
 {const st=$('stage'),b=$('cmp');const on=e=>{e.preventDefault();st.classList.add('cmp');},off=()=>st.classList.remove('cmp');
  b.addEventListener('pointerdown',on);for(const ev of ['pointerup','pointerleave','pointercancel'])b.addEventListener(ev,off);
