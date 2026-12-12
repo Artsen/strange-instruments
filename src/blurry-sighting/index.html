@@ -23,7 +23,6 @@ main{display:grid;grid-template-columns:minmax(0,1.6fr) minmax(0,1fr);gap:20px;p
 .stage canvas{position:absolute;inset:0;height:100%;object-fit:contain;display:none}
 .stage.cmp #clean{display:block}
 .stage.dragging #live{display:block}
-.stage.dragging .busy{opacity:0}
 .busy{position:absolute;right:10px;top:10px;font:13px "Share Tech Mono",monospace;background:#000a;color:var(--dim);padding:3px 8px;border-radius:6px;opacity:0;transition:opacity .2s}
 .busy.on{opacity:1}
 .hint{color:var(--dim);font-size:13px;margin:8px 2px 0}
@@ -179,8 +178,10 @@ function setting(){
   return {w:SW,h:SH,x:S.cx??sc.spot.x,y:S.cy??sc.spot.y,base:sc.spot.h,spotY:sc.spot.y,horizon:sc.horizon,haze:sc.haze,hazeA:sc.hazeA,light:sc.light,water:sc.water??null};
 }
 function drawCreature(g,cr,st){
-  // Shrink toward the horizon so a creature dragged into the distance stays in proportion.
-  const persp=st.horizon==null?1:Math.max(.12,(st.y-st.horizon)/(st.spotY-st.horizon));
+  // Shrink a little as it moves up toward the horizon, and grow a little as it comes closer.
+  // Kept gentle on purpose: true perspective halves the size within a short drag, which
+  // made the creature shoot into the distance on a small mouse movement.
+  const persp=st.horizon==null?1:Math.min(1.6,Math.max(.55,1+.35*(st.y-st.spotY)/(st.spotY-st.horizon)));
   const h=st.base*cr.size*S.csize*persp,x=st.x,y=st.y;
   const depth=st.horizon==null?0:Math.min(1,Math.max(0,(st.h-y)/(st.h-st.horizon)));
   const fog=Math.min(.85,depth*st.hazeA);
@@ -201,8 +202,9 @@ function drawCreature(g,cr,st){
   }
   g.restore();
 }
-function compose(){
-  const st=setting(),c=mk(st.w,st.h),g=c.getContext('2d');
+function compose(into){
+  const st=setting(),c=into||mk(st.w,st.h);if(c.width!==st.w||c.height!==st.h){c.width=st.w;c.height=st.h;}
+  const g=c.getContext('2d');g.clearRect(0,0,st.w,st.h);
   const ph=usePhoto(),L=ph?null:layers(sceneById(S.scene));
   g.drawImage(ph||L.bg,0,0);
   const cr=creatureById(S.creature);
@@ -370,8 +372,9 @@ $('take').onclick=()=>{
 /* dragging: move the creature, or aim the camera.
    While a finger or mouse is down, a quick preview (scene, creature, crop, rough tint and blur)
    follows the pointer on #live. The full camera develop runs once, on release. */
+let previewSrc=null;
 function preview(){
-  const P=PRESETS[S.preset],W=Math.round(P.w/2),H=Math.round(P.h/2),c=compose();
+  const P=PRESETS[S.preset],W=Math.round(P.w/2),H=Math.round(P.h/2),c=compose(previewSrc||(previewSrc=mk(1,1)));
   const cr=cropToAspect(c.width,c.height,P.w/P.h,S.zoom,S.fx,S.fy);
   const lv=$('live');if(lv.width!==W||lv.height!==H){lv.width=W;lv.height=H;}
   const g=lv.getContext('2d');g.save();
