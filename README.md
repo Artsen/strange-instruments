@@ -26,6 +26,7 @@ src/<slug>/index.html                instrument source (edit this)
 src/<slug>/*.js                      modules used by one instrument only
 lib/*.js                             shared, tested modules
 tests/                               tests for lib/ and instrument modules
+tests/browser/drag.mjs               real-browser drag check (needs Playwright; run by hand)
 build.mjs                            bakes lib/ into each instrument
 wrangler.jsonc                       Cloudflare config: serve site/ as static files
 ```
