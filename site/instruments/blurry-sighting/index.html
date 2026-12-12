@@ -19,9 +19,10 @@ header p{margin:0;color:var(--dim);max-width:60ch}
 main{display:grid;grid-template-columns:minmax(0,1.6fr) minmax(0,1fr);gap:20px;padding:8px max(16px,4vw) 32px;max-width:1400px}
 @media(max-width:860px){main{grid-template-columns:minmax(0,1fr)}}
 .stage{position:relative;background:#050706;border:1px solid var(--line);border-radius:10px;overflow:hidden;touch-action:none;cursor:grab;user-select:none;-webkit-user-select:none}
-.stage img,.stage canvas{display:block;width:100%;height:auto}
+.stage img,.stage canvas{display:block;width:100%;height:auto;pointer-events:none;-webkit-user-drag:none;user-select:none}
 .stage canvas{position:absolute;inset:0;height:100%;object-fit:contain;display:none}
-.stage.cmp canvas{display:block}
+.stage.cmp #clean{display:block}
+.stage.dragging #live{display:block}
 .busy{position:absolute;right:10px;top:10px;font:13px "Share Tech Mono",monospace;background:#000a;color:var(--dim);padding:3px 8px;border-radius:6px;opacity:0;transition:opacity .2s}
 .busy.on{opacity:1}
 .hint{color:var(--dim);font-size:13px;margin:8px 2px 0}
@@ -60,12 +61,13 @@ footer{padding:0 max(16px,4vw) 28px;color:var(--dim);font-size:13px}
 <body>
 <header>
 <h1>Blurry Sighting</h1>
-<p>Any photo becomes evidence nobody can quite trust. Drag the picture to aim the zoom.</p>
+<p>Any photo becomes evidence nobody can quite trust. Drag the creature where you want it, or switch to aiming the camera.</p>
 </header>
 <main>
 <section>
 <div class="stage" id="stage">
-<img id="out" alt="Processed sighting photo">
+<img id="out" alt="Processed sighting photo" draggable="false">
+<canvas id="live" aria-hidden="true"></canvas>
 <canvas id="clean" aria-hidden="true"></canvas>
 <div class="busy" id="busy">developing…</div>
 </div>
@@ -762,8 +764,10 @@ function setting(){
   return {w:SW,h:SH,x:S.cx??sc.spot.x,y:S.cy??sc.spot.y,base:sc.spot.h,spotY:sc.spot.y,horizon:sc.horizon,haze:sc.haze,hazeA:sc.hazeA,light:sc.light,water:sc.water??null};
 }
 function drawCreature(g,cr,st){
-  // Shrink toward the horizon so a creature dragged into the distance stays in proportion.
-  const persp=st.horizon==null?1:Math.max(.12,(st.y-st.horizon)/(st.spotY-st.horizon));
+  // Shrink a little as it moves up toward the horizon, and grow a little as it comes closer.
+  // Kept gentle on purpose: true perspective halves the size within a short drag, which
+  // made the creature shoot into the distance on a small mouse movement.
+  const persp=st.horizon==null?1:Math.min(1.6,Math.max(.55,1+.35*(st.y-st.spotY)/(st.spotY-st.horizon)));
   const h=st.base*cr.size*S.csize*persp,x=st.x,y=st.y;
   const depth=st.horizon==null?0:Math.min(1,Math.max(0,(st.h-y)/(st.h-st.horizon)));
   const fog=Math.min(.85,depth*st.hazeA);
@@ -784,8 +788,9 @@ function drawCreature(g,cr,st){
   }
   g.restore();
 }
-function compose(){
-  const st=setting(),c=mk(st.w,st.h),g=c.getContext('2d');
+function compose(into){
+  const st=setting(),c=into||mk(st.w,st.h);if(c.width!==st.w||c.height!==st.h){c.width=st.w;c.height=st.h;}
+  const g=c.getContext('2d');g.clearRect(0,0,st.w,st.h);
   const ph=usePhoto(),L=ph?null:layers(sceneById(S.scene));
   g.drawImage(ph||L.bg,0,0);
   const cr=creatureById(S.creature);
@@ -901,7 +906,7 @@ async function render(){
   if(!await generationLoss(base,{passes:S.jpeg,quality:P.q,random:r,isStale:()=>my!==token}))return;
   const out=await toBlob(base,'image/png');if(my!==token)return;
   lastBlob={png:out,canvas:base};
-  const old=$('out').src;$('out').src=URL.createObjectURL(out);if(old.startsWith('blob:'))URL.revokeObjectURL(old);
+  const old=$('out').src,img=$('out');img.onload=()=>{if(my===token)$('stage').classList.remove('dragging');};img.src=URL.createObjectURL(out);if(old.startsWith('blob:'))URL.revokeObjectURL(old);
   $('busy').classList.remove('on');
 }
 function queue(ms=140){clearTimeout(timer);timer=setTimeout(()=>render().catch(e=>{$('busy').classList.remove('on');$('msg').textContent='Something went wrong developing that one. Try another take.';console.error(e);}),ms);}
@@ -950,26 +955,49 @@ $('take').onclick=()=>{
   syncUI();queue(0);
 };
 
-/* dragging: move the creature, or aim the camera */
-{const st=$('stage');let p=null;
+/* dragging: move the creature, or aim the camera.
+   While a finger or mouse is down, a quick preview (scene, creature, crop, rough tint and blur)
+   follows the pointer on #live. The full camera develop runs once, on release. */
+let previewSrc=null;
+function preview(){
+  const P=PRESETS[S.preset],W=Math.round(P.w/2),H=Math.round(P.h/2),c=compose(previewSrc||(previewSrc=mk(1,1)));
+  const cr=cropToAspect(c.width,c.height,P.w/P.h,S.zoom,S.fx,S.fy);
+  const lv=$('live');if(lv.width!==W||lv.height!==H){lv.width=W;lv.height=H;}
+  const g=lv.getContext('2d');g.save();
+  g.filter=`${P.mono?'grayscale(1) ':''}brightness(${(1.05-S.dark*.75).toFixed(2)}) contrast(1.15) blur(${(S.focus*2.5).toFixed(1)}px)`;
+  g.drawImage(c,cr.x,cr.y,cr.w,cr.h,0,0,W,H);g.filter='none';
+  g.globalCompositeOperation='multiply';g.fillStyle=`rgb(${P.tint.map(v=>Math.min(255,Math.round(v*235))).join(',')})`;g.fillRect(0,0,W,H);
+  g.globalCompositeOperation='source-over';
+  const vg=g.createRadialGradient(W/2,H/2,Math.min(W,H)*.3,W/2,H/2,Math.max(W,H)*.75);
+  vg.addColorStop(0,'rgba(0,0,0,0)');vg.addColorStop(1,`rgba(0,0,0,${Math.min(.85,P.vig+.15).toFixed(2)})`);g.fillStyle=vg;g.fillRect(0,0,W,H);
+  g.restore();
+}
+{const st=$('stage');let p=null,frame=0;
  const toSource=e=>{const r=st.getBoundingClientRect(),c=lastCrop;if(!c)return null;
    return {x:c.x+(e.clientX-r.left)/r.width*c.w,y:c.y+(e.clientY-r.top)/r.height*c.h};};
+ const showLive=()=>{if(frame)return;frame=requestAnimationFrame(()=>{frame=0;if(!p)return;try{preview();st.classList.add('dragging');}catch(err){console.error(err);}});};
+ st.addEventListener('dragstart',e=>e.preventDefault());
  st.addEventListener('pointerdown',e=>{
+   if(e.button>0)return;e.preventDefault();clearTimeout(timer);token++;
    const s0=setting();p={x:e.clientX,y:e.clientY,fx:S.fx,fy:S.fy,cx:s0.x,cy:s0.y,src:toSource(e),moved:false};
-   st.setPointerCapture(e.pointerId);st.style.cursor='grabbing';});
- st.addEventListener('pointermove',e=>{if(!p)return;const r=st.getBoundingClientRect();
+   try{st.setPointerCapture(e.pointerId);}catch(err){}st.style.cursor='grabbing';});
+ st.addEventListener('pointermove',e=>{if(!p)return;e.preventDefault();const r=st.getBoundingClientRect();
    if(Math.abs(e.clientX-p.x)+Math.abs(e.clientY-p.y)>4)p.moved=true;
+   if(!p.moved)return;
    if(S.drag==='creature'&&S.creature&&lastCrop){
      const k=lastCrop.w/r.width,s0=setting();
      S.cx=Math.min(s0.w,Math.max(0,p.cx+(e.clientX-p.x)*k));S.cy=Math.min(s0.h,Math.max(s0.horizon==null?0:s0.horizon+4,p.cy+(e.clientY-p.y)*k));
    }else{
      S.fx=Math.min(1,Math.max(0,p.fx-(e.clientX-p.x)/r.width/S.zoom));S.fy=Math.min(1,Math.max(0,p.fy-(e.clientY-p.y)/r.height/S.zoom));
    }
-   queue(90);});
- const up=e=>{if(!p)return;
-   if(!p.moved&&S.drag==='creature'&&S.creature&&p.src){const s0=setting();S.cx=p.src.x;S.cy=Math.max(s0.horizon==null?0:s0.horizon+4,p.src.y);}
-   p=null;st.style.cursor='';queue(0);};
- st.addEventListener('pointerup',up);st.addEventListener('pointercancel',()=>{p=null;st.style.cursor='';});}
+   showLive();});
+ const end=tap=>e=>{if(!p)return;
+   if(tap&&!p.moved&&S.drag==='creature'&&S.creature&&p.src){const s0=setting();S.cx=p.src.x;S.cy=Math.max(s0.horizon==null?0:s0.horizon+4,p.src.y);}
+   const wasDrag=p.moved;p=null;st.style.cursor='';
+   if(wasDrag||tap){try{preview();st.classList.add('dragging');}catch(err){}}
+   queue(0);};
+ st.addEventListener('pointerup',end(true));st.addEventListener('pointercancel',end(false));
+ st.addEventListener('lostpointercapture',end(false));}
 
 /* compare */
 {const st=$('stage'),b=$('cmp');const on=e=>{e.preventDefault();st.classList.add('cmp');},off=()=>st.classList.remove('cmp');
