@@ -45,16 +45,16 @@ button.go{background:var(--ad-role-action);color:var(--ad-role-action-ink);borde
 #hud{position:relative;z-index:2;display:grid;grid-template-columns:minmax(0,1fr) auto;gap:4px 12px;padding:8px 16px 0;align-items:center;max-width:960px;width:100%;margin-inline:auto}
 #fl{font:700 20px/1.2 var(--ad-font-display);letter-spacing:-.025em}
 #menu{padding:0 12px;background:none;border-color:var(--ad-role-line)}
-.gauge{grid-column:1/-1;display:grid;grid-template-columns:minmax(0,1fr) auto;gap:10px;align-items:center;font-size:14px;font-variant-numeric:tabular-nums}
+.gauge{grid-column:1/-1;display:grid;grid-template-columns:3em minmax(0,1fr) auto;gap:10px;align-items:center;font-size:14px;font-variant-numeric:tabular-nums}
 .gauge div{height:10px;background:var(--ad-role-surface);border:1px solid var(--ad-role-line-strong);overflow:hidden}
 .gauge i{display:block;height:100%;width:100%;transform-origin:0 50%;transition:transform var(--ad-time-slow) var(--ad-ease-standard)}
 #sbar{background:var(--ad-color-slate-100)}#bbar{background:var(--ad-role-accent)}
-.gauge span{min-width:9.5em;text-align:right}
+.gauge b{font-weight:600}.gauge span{min-width:6.5em;text-align:right}
 </style>
 <header id="hud">
 <b id="fl">Floor 1</b><button id="menu" type="button">Menu</button>
-<div class="gauge"><div><i id="sbar"></i></div><span id="score">0 of 240</span></div>
-<div class="gauge"><div><i id="bbar"></i></div><span id="blood">20 of 20 blood</span></div>
+<div class="gauge" id="goalrow"><b>Score</b><div><i id="sbar"></i></div><span id="score">0 of 340</span></div>
+<div class="gauge" id="bloodrow"><b>Blood</b><div><i id="bbar"></i></div><span id="blood">24 of 24</span></div>
 </header>
 
 <style>
@@ -143,17 +143,32 @@ dt{font-size:14px;color:var(--ad-role-ink-secondary)}dd{margin:0;font:700 28px/1
 </div></div>
 </div>
 
+<style>
+#coach{position:absolute;inset:0;z-index:20;overflow:hidden}
+#ring{position:absolute;border:2px solid var(--ad-color-slate-100);border-radius:var(--ad-radius-xs);box-shadow:0 0 0 200vmax rgb(8 10 18/.78);transition:all var(--ad-time-slow) var(--ad-ease-standard)}
+#card{position:absolute;left:16px;right:16px;max-width:440px;margin-inline:auto;background:var(--ad-role-surface);border:1px solid var(--ad-role-line-strong);border-radius:var(--ad-radius-xs);padding:18px 18px 14px}
+#card h2{font-size:24px;font-weight:700}
+#card p{font-size:17px;line-height:1.45;margin-top:8px;color:var(--ad-role-ink-secondary)}
+#card div{display:flex;gap:8px;align-items:center;margin-top:16px}
+#card .go{flex:1;min-height:48px}#skip{background:none;border-color:transparent;color:var(--ad-role-ink-secondary);font-weight:400}
+#card small{font-size:14px;color:var(--ad-role-ink-muted);white-space:nowrap}
+</style>
+<div id="coach" role="dialog" aria-modal="true" aria-labelledby="ctitle" aria-describedby="ctext" hidden>
+<div id="ring" aria-hidden="true"></div>
+<section id="card"><h2 id="ctitle"></h2><p id="ctext"></p><div><button type="button" id="skip">Skip tips</button><button type="button" class="go" id="next">Got it</button></div></section>
+</div>
+
 <script>
 {
 // @use random save
-// @local engine beast sound
+// @local engine beast sound tips
 const $=id=>document.getElementById(id),app=$('app'),css=getComputedStyle(document.documentElement),v=n=>css.getPropertyValue('--ad-color-'+n).trim();
 const C={white:v('white'),s100:v('slate-100'),s300:v('slate-300'),s400:v('slate-400'),s500:v('slate-500'),s600:v('slate-600'),s700:v('slate-700'),s800:v('slate-800'),s850:v('slate-850'),s925:v('slate-925'),s950:v('slate-950'),d950:v('slate-950'),r100:v('signal-100'),r400:v('signal-400'),r600:v('signal-600'),r800:v('signal-800'),r950:v('signal-950')};
 const E=createEngine(hash),B=createBeast($('back'),$('front'),C,rng),A=createSound(),saver=createSaver();
 const SIDE=['Left','Right','Through'],KIND={c:'common',u:'uncommon',r:'rare'},KEY='it-knows-you:v1';
 const esc=s=>String(s).replace(/[&<>"']/g,c=>'&#'+c.charCodeAt(0)+';'),pick=a=>a[Math.floor(Math.random()*a.length)],pct=x=>Math.round(x*100)+'%',plural=(n,w,ws=w+'s')=>`${n.toLocaleString('en-US')} ${n===1?w:ws}`;
 const still=matchMedia('(prefers-reduced-motion:reduce)');
-let meta=E.newMeta(),S=null,opts={sound:true,calm:false},veil='title',busy=0,shownP=.5,breath=0,sinceHabit=0,toldHabits=new Set(),at=0,cloud=null,cloudDoc=null,writing=false,dirty=false,timers=[],lastRun=null,shake=0;
+let meta=E.newMeta(),S=null,opts={sound:true,calm:false,tips:true,told:{}},veil='title',busy=0,shownP=.5,breath=0,sinceHabit=0,toldHabits=new Set(),at=0,cloud=null,cloudDoc=null,writing=false,dirty=false,timers=[],lastRun=null,shake=0;
 const calm=()=>opts.calm||still.matches;
 const later=(ms,fn)=>timers.push(setTimeout(fn,ms));
 
@@ -184,12 +199,11 @@ const HABT={bitten:['After a bite, you switched','After a bite, you went the sam
 const habitLine=h=>`${HAB[h.k][h.yes?0:1]} ${h.c} of ${h.n} times.`;
 function say(t,hint){$('say').textContent=t;$('say').className=hint?'hint':''}
 function speak(ev){
-  const first=meta.runs===0&&S.floor===1;
-  if(first){const n=S.moves.length;
-    if(n===1)return say(ev.caught?'It guessed right, so it bit you. That costs blood.':'It guessed wrong, so you got paid.',1);
-    if(S.p>=.8)return say(`It's ${pct(S.p)} sure now. Betray it: go the other way.`,1);
+  // A nudge between the cards, on the first floor of someone's first run.
+  if(opts.tips&&meta.runs===0&&S.floor===1&&S.moves.length>1){
+    if(S.p>=.88&&opts.told.break)return say('It\'s sure. Go the other way.',1);
     if(ev.caught)return say('Good. Keep going the same way. Let it get sure.',1);
-    return say(ev.p>=.75?'That\'s the game. Now do it again, but not the same way.':'Small pay, because it was only guessing. Go one way a few times and let it get sure.',1)}
+    return say(ev.p>=.75?'That\'s the game. Now make it sure again.':'Small pay, because it was only guessing. Let it get sure first.',1)}
   if(++sinceHabit>=7&&S.moves.length>14){const h=E.tellHabits(E.habits(S.moves.slice(-60))).find(h=>!toldHabits.has(h.k+h.yes));if(h){sinceHabit=0;toldHabits.add(h.k+h.yes);return say(habitLine(h))}}
   if(ev.heart)return say('You had another one?');
   const set=ev.slow?SAY.slow:ev.caught?(ev.p>=.8?SAY.caughtSure:SAY.caught):(ev.p>=.8?SAY.slipSure:SAY.slip);
@@ -200,13 +214,13 @@ function speak(ev){
 const WORD=p=>p<.6?'It is guessing':p<.72?'It has an idea':p<.85?'It is fairly sure':p<.93?'It is sure':'It is certain';
 function hud(){
   $('fl').textContent='Floor '+S.floor;$('score').textContent=`${short(S.score)} of ${short(S.target)}`;$('sbar').style.transform=`scaleX(${Math.min(1,S.score/S.target)})`;
-  $('blood').textContent=`${Math.max(0,S.blood)} of ${S.max} blood`;$('bbar').style.transform=`scaleX(${Math.max(0,S.blood)/S.max})`;
+  $('blood').textContent=`${Math.max(0,S.blood)} of ${S.max}`;$('bbar').style.transform=`scaleX(${Math.max(0,S.blood)/S.max})`;
 }
 function reading(){
   const shut=S.omens.includes('shut'),need=S.target-S.score;shownP=S.p;B.st.p=S.p;B.st.hidden=shut;B.st.lean=S.lean&&!shut?S.g:null;
   $('sure').textContent=shut?'?':pct(S.p);$('word').textContent=shut?'Its eyes are shut':S.lean?'Its eye is leaning':WORD(S.p);$('pbar').style.transform=`scaleX(${shut?0:S.p})`;$('read').classList.toggle('hot',!shut&&S.p>=.85);
   document.querySelector('[data-m="2"]').hidden=S.K<3;
-  for(const b of document.querySelectorAll('#doors button')){const m=+b.dataset.m;if(m>=S.K)continue;const q=E.price(S,m).pay,win=!shut&&q>=need;b.classList.toggle('win',win);const e=b.querySelector('.pay');const w=S.K>2?'':'pays ';e.textContent=shut?w+'?':q?w+short(q):w+(w?'nothing':'0');e.style.fontSize=shut?'':Math.min(S.K>2?22:28,16+Math.max(0,Math.log2(1+q/S.target*8))*3.4)+'px';b.querySelector('small').textContent=win?(S.K>2?'clears it':'clears the floor'):''}
+  for(const b of document.querySelectorAll('#doors button')){const m=+b.dataset.m;if(m>=S.K)continue;const q=E.price(S,m).pay,win=!shut&&q>=need;b.classList.toggle('win',win);const e=b.querySelector('.pay');const w=S.K>2?'':'pays ';e.textContent=shut?w+'?':q?w+short(q):w+(w?'nothing':'0');e.style.fontSize=shut?'':Math.min(S.K>2?22:28,16+Math.max(0,Math.log2(1+q/S.target*8))*3.4)+'px';b.querySelector('small').textContent=win?(S.K>2?'clears it':'clears the floor'):S.K>2||shut?'':'if it\'s wrong'}
   $('wipe').hidden=S.wipes<1;if(S.wipes)$('wipe').textContent=S.wipes>1?`Amnesia (${S.wipes})`:'Amnesia';
   $('omen').textContent=S.omens.map(o=>{const x=OMENS.find(y=>y.id===o);return `${x.name}. ${x.text}`}).join(' ');
   A.mood(shut?.6:S.p,true);breath=3;
@@ -215,9 +229,32 @@ function owned(){$('owned').innerHTML=S.order.filter(i=>S.up[i]).map(i=>`<span d
 function pop(m,ev){const r=doorRect(m),e=document.createElement('div'),k=ev.pay/S.target;e.className='pop'+(ev.p>=.85?' big':'');e.textContent='+'+short(ev.pay)+(ev.times>1?` (x${ev.times})`:'');e.style.setProperty('--z',Math.round(Math.min(innerWidth*.15,22+Math.log2(1+k*12)*9))+'px');const half=Math.min(innerWidth/2,120);e.style.left=Math.min(app.clientWidth-half,Math.max(half,r.x+r.w/2))+'px';e.style.top=r.y-6+'px';$('pops').append(e);setTimeout(()=>e.remove(),1000)}
 const buzz=ms=>{try{navigator.vibrate&&navigator.vibrate(ms)}catch{}};
 
+// ---- teaching: one card at a time, pointing at the thing it explains ----
+const SPOT={doors:'#doors',blood:'#bloodrow',goal:'#goalrow',read:'#read',omen:'#omen',picks:'.picks',altar:'#altar'};
+let deck=[],card=null,cardAt=0;
+function place(){
+  if(!card)return;const a=app.getBoundingClientRect(),el=document.querySelector(SPOT[card.at]),r=el.getBoundingClientRect(),q=6,top=Math.max(4,r.top-a.top-q),bot=Math.min(a.height-4,r.bottom-a.top+q),left=Math.max(4,r.left-a.left-q),right=Math.min(a.width-4,r.right-a.left+q),ring=$('ring').style,c=$('card'),h=c.offsetHeight;
+  ring.top=top+'px';ring.left=left+'px';ring.width=right-left+'px';ring.height=bot-top+'px';
+  const above=top-h-14,below=bot+14;c.style.top=(below+h<=a.height-8?below:above>=8?above:Math.max(8,a.height-h-12))+'px';
+}
+function deal(cards){if(!cards.length)return;deck=cards.slice();turn()}
+function turn(){
+  card=deck.shift()||null;if(!card){$('coach').hidden=true;breath=3;busy=performance.now()+180;return}
+  const el=document.querySelector(SPOT[card.at]);if(veil)el.scrollIntoView({block:'center'});
+  $('ctitle').textContent=card.title;$('ctext').textContent=card.text;$('next').textContent=deck.length?'Next':card.last||'Got it';$('coach').hidden=false;cardAt=performance.now();place();$('next').focus({preventScroll:true});
+}
+function tell(){
+  if(!opts.tips||card||!S)return;const o=OMENS.find(x=>x.id===S.omens[0]),m=S.moves.length?S.moves[S.moves.length-1].m:0;
+  const t=nextTip(S,opts.told,{pay:E.price(S,(m+1)%S.K).pay,curse:o,heal:TUNE.heal+2*(S.up.meat||0),short});if(!t)return;
+  opts.told[t.id]=1;deal([t]);save();
+}
+function opening(){if(!opts.tips||opts.told.start)return false;opts.told.start=1;deal(OPENING.map((t,i)=>i===OPENING.length-1?{...t,last:'Play'}:t));save();return true}
+$('next').onclick=()=>{if(performance.now()-cardAt>220){A.pick();turn()}};
+$('skip').onclick=()=>{if(performance.now()-cardAt<220)return;opts.tips=false;deck=[];turn();save()};
+
 // ---- one step ----
 function go(m){
-  if(!S||veil||S.phase!=='play'||performance.now()<busy||m>=S.K)return;
+  if(!S||veil||card||S.phase!=='play'||performance.now()<busy||m>=S.K)return;
   A.start();const ev=E.step(S,m),r=doorRect(ev.slow?0:ev.g),quiet=calm();
   if(!ev.slow)B.strike(ev.g,r,ev.caught,quiet);else B.st.snap=.25;
   const big=!ev.caught&&ev.p>=.85;
@@ -232,7 +269,7 @@ function go(m){
   busy=performance.now()+(big?430:210);
   if(ev.clear){busy=Infinity;A.clear(ev.over);A.mood(.5,false);say(pick(['Go on, then.','Deeper is better for me.','I will know you by the next one.']));later(big?1250:900,()=>draft(ev))}
   else if(ev.dead){busy=Infinity;B.st.dead=1;A.mood(.5,false);A.die();buzz([60,40,160]);say(pick(['There. That is all of you.','I know the rest.','Come back. I am not finished learning.']));later(1700,end)}
-  else{speak(ev);later(big?330:150,()=>{if(S.phase==='play')reading()})}
+  else{speak(ev);later(big?330:150,()=>{if(S.phase==='play'){reading();later(ev.caught?260:620,()=>{if(!veil&&S.phase==='play')tell()})}})}
   saveLater();
 }
 
@@ -244,9 +281,9 @@ const nextFloor=()=>{const f=S.floor+1,o=E.omensFor(S.seed,f),l=LESSONS[f]||(f%2
 function draft(ev){
   const bits=[];if(ev){if(ev.over)bits.push(`You beat it ${plural(2**ev.over,'time')} over.`);bits.push(ev.healed?`You healed ${ev.healed}.`:'Your blood was already full.');bits.push(`You earned ${plural(ev.earned,'tooth','teeth')}.`)}
   open('draft',`<h2>Floor ${S.floor} cleared</h2><p class="fine">${bits.join(' ')} ${S.blood} of ${S.max} blood.</p><div class="picks">${S.offer.map((id,i)=>{const u=E.byId[id];return `<button type="button" class="${u.kind}" data-take="${id}"><b>${esc(u.name)}</b><small>${KIND[u.kind]}${S.up[id]?`, you have ${S.up[id]}`:''}</small><span>${esc(u.text)}</span></button>`}).join('')}</div><div class="two"><button type="button" data-do="redraw"${S.redraws?'':' disabled'}>Redraw (${S.redraws} left)</button><button type="button" data-do="rest"${S.blood<S.max?'':' disabled'}>Heal ${TUNE.rest} instead</button></div>${nextFloor()}<div style="height:16px"></div>`,'20vh');
-  save(ev);
+  save(ev);if(ev)later(350,()=>{if(veil==='draft')tell()});
 }
-const altar=()=>`<h3>Spend teeth</h3><p class="fine">You have ${plural(meta.teeth,'tooth','teeth')}. These last for every run. Knock teeth out by betraying it at 90% or more, and by clearing floors.</p>${ALTAR.map(a=>{const c=E.altarCost(meta,a.id),n=meta.altar[a.id]||0;return `<div class="row"><p><b>${esc(a.name)}${n?', level '+n:''}</b>${esc(a.text)}</p><button type="button" data-buy="${a.id}"${c===null||c>meta.teeth?' disabled':''}>${c===null?'Full':plural(c,'tooth','teeth')}</button></div>`}).join('')}`;
+const altar=()=>`<div id="altar"><h3>Spend teeth</h3><p class="fine">You have ${plural(meta.teeth,'tooth','teeth')}. These last for every run. Knock teeth out by slipping it when it's 90% sure or more, and by clearing floors.</p>${ALTAR.map(a=>{const c=E.altarCost(meta,a.id),n=meta.altar[a.id]||0;return `<div class="row"><p><b>${esc(a.name)}${n?', level '+n:''}</b>${esc(a.text)}</p><button type="button" data-buy="${a.id}"${c===null||c>meta.teeth?' disabled':''}>${c===null?'Full':plural(c,'tooth','teeth')}</button></div>`}).join('')}</div>`;
 const habitBars=(t,min)=>{const h=E.tellHabits(t,min).slice(0,4);return h.length?h.map(x=>`<div class="habit"><p><span>${esc(HABT[x.k][x.yes?0:1])}</span><b>${x.c} of ${x.n}</b></p><div><i style="transform:scaleX(${x.rate})"></i><u style="left:${x.chance*100}%"></u></div></div>`).join('')+'<p class="fine">The white mark is what pure chance would do.</p>':'<p class="lead">Nothing it could swear to. No habit stood out from chance.</p>'};
 function endHTML(){
   const R=lastRun,n=Math.max(1,R.moves),hit=R.hits/n,ch=R.chance/n,knew=hit-ch>=.04;
@@ -256,14 +293,16 @@ function end(){
   if(cloud&&cloud.meta&&cloud.meta.runs>meta.runs){meta={...E.newMeta(),...cloud.meta};cloud=null}
   const was=meta.best;lastRun={floor:S.floor,best:S.floor>was,moves:S.moves.length,hits:S.hits,chance:S.chance,big:S.big,bigP:S.bigP,earned:S.earned,hab:E.habits(S.moves),seed:S.seed,teethOut:S.teeth};
   meta=E.endRun(meta,S);S=null;save(true);open('end',endHTML(),'34vh');
+  if(opts.tips&&!opts.told.teeth&&meta.teeth>=4)later(1400,()=>{if(veil==='end'&&!card){opts.told.teeth=1;deal([TEETH]);save()}});
 }
 function title(){
   const h=E.tellHabits(meta.hab,20)[0];
   open('title',`<h1>It Knows You</h1><p class="lead">Before every step it guesses which way you'll go. If it's right, it bites. If it's wrong, you get paid, and the surer it was, the more you get.</p>${h?`<p class="voice">"${esc(habitLine(h))} I remember."</p>`:''}<div class="two" style="margin-top:18px!important">${S?`<button type="button" class="go" data-do="resume">Continue on floor ${S.floor}</button><button type="button" data-do="new">Start over</button>`:'<button type="button" class="go" data-do="new">Go down</button>'}</div>${meta.runs?`<p class="fine" style="margin-top:12px!important">Best: floor ${meta.best}. Biggest slip: ${short(meta.big)}. ${plural(meta.runs,'run')} so far.</p>${altar()}`:'<p class="fine" style="margin-top:12px!important">Tap a side, swipe, or use the arrow keys. Sound helps.</p>'}<div style="height:20px"></div>`,meta.runs?'46vh':'52vh');
 }
+const RULES=[['Its guess','Locked in before you move. It only uses the moves you have made.'],['Bite','It guessed right. You lose 1 blood, but it gets surer of you.'],['Slip','It guessed wrong. You score, and more the surer it was.'],['Score','Fill the bar to clear the floor and choose an upgrade.'],['Blood','At zero the run ends. Clearing a floor heals you.'],['Curse','A rule that makes one floor harder. The first is on floor 3.'],['Teeth','From clearing floors, and from slips at 90% sure or more. Spend them between runs.']];
 function menu(){
   if(!S||veil)return;save();A.mood(.5,false);
-  open('menu',`<h2>Floor ${S.floor}</h2><div class="two"><button type="button" class="go" data-do="back">Keep going</button><button type="button" data-do="sound">Sound: ${opts.sound?'on':'off'}</button><button type="button" data-do="calm">Shaking and flashes: ${calm()?'off':'on'}</button><claude-share></claude-share></div><h3>Your upgrades</h3>${S.order.filter(i=>S.up[i]).map(i=>`<div class="row"><p><b>${esc(E.byId[i].name)}${S.up[i]>1?' x'+S.up[i]:''}</b>${esc(E.byId[i].text)}</p></div>`).join('')||'<p class="fine">None yet. You choose one after every floor.</p>'}<h3>How it works</h3><p class="lead">Its guess is locked before you move, and it only uses the moves you have made. Going along with it costs 1 blood, but it gets surer, and a surer guess pays far more when you break it. Deeper floors let it notice more: how often you repeat, what you do after a bite, and when you tend to betray it.</p><h3>Leave</h3><div class="two"><button type="button" data-do="quit">End this run</button><button type="button" data-do="forget">Make it forget me</button></div><p id="msg" class="fine" role="status"></p><div style="height:20px"></div>`,'8vh');
+  open('menu',`<h2>Floor ${S.floor}</h2><div class="two"><button type="button" class="go" data-do="back">Keep going</button><button type="button" data-do="sound">Sound: ${opts.sound?'on':'off'}</button><button type="button" data-do="calm">Shaking and flashes: ${calm()?'off':'on'}</button><claude-share></claude-share></div><h3>Your upgrades</h3>${S.order.filter(i=>S.up[i]).map(i=>`<div class="row"><p><b>${esc(E.byId[i].name)}${S.up[i]>1?' x'+S.up[i]:''}</b>${esc(E.byId[i].text)}</p></div>`).join('')||'<p class="fine">None yet. You choose one after every floor.</p>'}<h3>How it works</h3>${RULES.map(([a,b])=>`<div class="row"><p><b>${a}</b>${b}</p></div>`).join('')}<div class="two"><button type="button" data-do="tips">Show me the tips again</button></div><h3>Leave</h3><div class="two"><button type="button" data-do="quit">End this run</button><button type="button" data-do="forget">Make it forget me</button></div><p id="msg" class="fine" role="status"></p><div style="height:20px"></div>`,'8vh');
 }
 function begin(fresh){
   A.start();A.set(opts.sound);if(fresh||!S){S=E.newRun(meta,Math.floor(Math.random()*2147483647));toldHabits=new Set();sinceHabit=0}
@@ -271,9 +310,9 @@ function begin(fresh){
   if(S.phase==='draft'){draft();return}
   close();reading();layout();
   if(!S.moves.length)say(meta.runs?(S.knew?'You again. I kept some of you.':'Who are you?'):'It has already guessed which way you\'ll go. Pick a side.',!meta.runs);else say('Where were we.');
-  save();
+  save();if(!opening())later(500,()=>{if(!veil)tell()});
 }
-function enter(){A.pick();B.become({floor:S.floor,teethOut:S.teeth});hud();owned();close();reading();$('parts').textContent='';say(LESSONS[S.floor]&&S.floor<9?({2:'I see when you switch.',3:'I am counting your steps.',4:'You turn on me when I look sure. I noticed.',5:'I am remembering more.',6:'I watch what you do when it hurts.',7:'I remember how you got away.',8:'I can see which side pays you.'})[S.floor]:pick(['Deeper.','You smell the same.','Again, then.']));save(true)}
+function enter(){A.pick();B.become({floor:S.floor,teethOut:S.teeth});hud();owned();close();reading();$('parts').textContent='';say(LESSONS[S.floor]&&S.floor<9?({2:'I see when you switch.',3:'I am counting your steps.',4:'You turn on me when I look sure. I noticed.',5:'I am remembering more.',6:'I watch what you do when it hurts.',7:'I remember how you got away.',8:'I can see which side pays you.'})[S.floor]:pick(['Deeper.','You smell the same.','Again, then.']));save(true);later(450,()=>{if(!veil)tell()})}
 
 // ---- its portrait, to keep ----
 async function portrait(){
@@ -297,6 +336,7 @@ $('veil').addEventListener('click',async e=>{
     case'redraw':if(E.redraw(S)){A.pick();draft()}break;
     case'rest':E.rest(S);enter();break;
     case'back':close();reading();break;
+    case'tips':opts.tips=true;opts.told={};close();reading();opening();break;
     case'sound':opts.sound=!opts.sound;A.set(opts.sound);b.textContent='Sound: '+(opts.sound?'on':'off');save();break;
     case'calm':if(still.matches){$('msg').textContent='Your device asks for less motion, so these stay off.';break}opts.calm=!opts.calm;b.textContent='Shaking and flashes: '+(opts.calm?'off':'on');save();break;
     case'quit':S.phase='dead';end();break;
@@ -314,6 +354,7 @@ for(const b of document.querySelectorAll('#doors button')){
 $('menu').onclick=menu;$('wipe').onclick=()=>{if(!veil&&performance.now()>=busy&&E.wipe(S)){A.wipe();B.st.hurt=.3;say('Who... who are you?');reading();save()}};
 addEventListener('keydown',e=>{
   if(e.repeat||e.ctrlKey||e.metaKey||e.altKey)return;const k=e.key.toLowerCase();
+  if(card){if(k==='escape')$('next').click();else if(k==='tab'){e.preventDefault();(document.activeElement===$('next')?$('skip'):$('next')).focus()}return}
   if(veil){if(veil==='draft'&&k>='1'&&k<='4'){const b=document.querySelectorAll('[data-take]')[k-1];b&&b.click()}else if(veil==='menu'&&k==='escape'){close();reading()}else if(k==='enter'&&document.activeElement===document.body){const b=document.querySelector('#sheet .go');b&&b.click()}return}
   const m={arrowleft:0,a:0,arrowright:1,d:1,arrowup:2,w:2}[k];if(m!==undefined){e.preventDefault();go(m)}else if(k==='escape')menu();else if(k==='q')$('wipe').click();
 });
@@ -323,14 +364,14 @@ document.addEventListener('visibilitychange',()=>{if(document.hidden){save();A.h
 let prev=0;
 function loop(ms){
   requestAnimationFrame(loop);const dt=Math.min(.05,(ms-prev)/1000||0);prev=ms;
-  if(!veil&&S&&S.phase==='play'){A.tick();if(S.omens.includes('breath')&&performance.now()>=busy){breath-=dt;if(breath<=0)go(-1)}}
+  if(!veil&&S&&S.phase==='play'){A.tick();if(S.omens.includes('breath')&&!card&&performance.now()>=busy){breath-=dt;if(breath<=0)go(-1)}}
   const br=!veil&&S&&S.omens.includes('breath');$('breath').hidden=!br;if(br)$('breath').style.transform=`scaleX(${Math.max(0,breath/3)})`;
   if(shake>0){shake-=dt;const a=Math.max(0,shake)*26;app.style.transform=shake>0?`translate(${(Math.random()-.5)*a}px,${(Math.random()-.5)*a}px)`:''}
   B.frame(ms/1000,dt,calm());
   // On a phone that cannot keep up, draw a little less sharply.
   slow=dt>.03?slow+1:Math.max(0,slow-2);if(slow>70&&sharp>1.2&&!document.hidden){sharp=sharp>1.5?1.5:1.2;slow=0;layout(true)}
 }
-const watchSize=new ResizeObserver(()=>layout());
+const watchSize=new ResizeObserver(()=>{layout();place()});
 function start(d){
   let ok=false;try{ok=unpack(JSON.parse(localStorage.getItem(KEY)))}catch{}
   if(d&&d.save&&(!ok||d.save.at>=at))unpack(d.save);
