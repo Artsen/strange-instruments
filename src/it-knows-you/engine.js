@@ -225,8 +225,8 @@ export function createEngine(hash, tune = {}) {
 
   function omensFor(seed, f) {
     const n = f >= 18 ? 2 : f >= 12 || f % 3 === 0 ? 1 : 0, pool = OMENS.map(o => o.id), out = [];
-    // The first omen is always a gentle one.
-    if (f === 3) return [['narrow', 'cold'][Math.floor(hash(f, 77, seed) * 2)]];
+    // The first curse rewards what a new player has just learned: wait until it is sure.
+    if (f === 3) return ['cold'];
     for (let i = 0; i < n; i++) out.push(pool.splice(Math.floor(hash(f, 77 + i, seed) * pool.length), 1)[0]);
     return out;
   }

@@ -131,18 +131,24 @@ export function createBeast(back, front, C, rng) {
     c.restore();
   }
 
+  // The two rows sit half a tooth apart and no tooth is longer than the gap between the
+  // lips, so they mesh like a zip when it closes and never pass through each other.
   function mouth(c) {
-    const w = er * (1.5 + Math.min(0.5, look.floor * 0.035)), y = cy + er * 1.68, o = clamp(st.open, 0, 1), h = er * (0.1 + 0.62 * o), n = 9 + Math.min(8, Math.floor(look.floor * 0.7));
-    c.fillStyle = C.d950; almond(c, cx, y, w * 1.1, h * 0.72 + er * 0.12, 0.8, 1.1); c.fill();
-    c.fillStyle = C.r950; almond(c, cx, y + h * 0.1, w * 0.86, h * 0.5, 0.7, 1); c.fill();
-    const tr = rng(look.seed + 21), out = new Set(); const or = rng(look.seed + 40); for (let i = 0; i < Math.min(look.teethOut, n * 2 - 6); i++) { let k; do k = Math.floor(or() * n * 2); while (out.has(k)); out.add(k); }
-    for (const row of [0, 1]) for (let i = 0; i < n; i++) {
-      const t = (i + 0.5) / n, x = cx - w + t * w * 2, bow = 4 * t * (1 - t), lip = row ? y + h * bow * 1.1 * 0.92 : y - h * bow * 0.8 * 0.92, L = er * (0.2 + 0.16 * bow + tr() * 0.1), tw = w / n * 0.86, dir = row ? -1 : 1;
+    const w = er * (1.5 + Math.min(0.5, look.floor * 0.035)), y = cy + er * 1.68, o = clamp(st.open, 0, 1), n = 9 + Math.min(8, Math.floor(look.floor * 0.7));
+    const bow = t => 4 * t * (1 - t), shut = t => er * (0.1 + 0.25 * bow(t)), gap = t => shut(t) + er * 0.95 * o * bow(t);
+    const X = t => cx - w + t * w * 2, up = t => y - gap(t) * 0.46, dn = t => y + gap(t) * 0.54;
+    const lips = (k, out) => { c.beginPath(); for (let i = 0; i <= 24; i++) c.lineTo(X(i / 24) + (i / 24 - 0.5) * out * 2, up(i / 24) - k); for (let i = 24; i >= 0; i--) c.lineTo(X(i / 24) + (i / 24 - 0.5) * out * 2, dn(i / 24) + k); c.closePath(); };
+    c.fillStyle = C.d950; lips(er * 0.09, er * 0.14); c.fill(); c.fillStyle = C.r950; lips(0, 0); c.fill();
+    const all = n * 2 - 1, out = new Set(), or = rng(look.seed + 40); for (let i = 0; i < Math.min(look.teethOut, all - 6); i++) { let k; do k = Math.floor(or() * all); while (out.has(k)); out.add(k); }
+    const tr = rng(look.seed + 21), half = w / n;
+    for (const row of [0, 1]) for (let i = 0; i < n - row; i++) {
+      const t = (i + 0.5 + row * 0.5) / n, x = X(t), lip = row ? dn(t) : up(t), dir = row ? -1 : 1, L = shut(t) * (0.8 + tr() * 0.18), tw = half * 0.94;
       if (out.has(row * n + i)) continue;
-      c.fillStyle = C.s100; c.beginPath(); c.moveTo(x - tw, lip - dir * 2); c.lineTo(x + tw, lip - dir * 2); c.lineTo(x + tw * 0.1, lip + dir * L); c.fill();
-      c.fillStyle = C.s400; c.beginPath(); c.moveTo(x + tw * 0.35, lip - dir * 2); c.lineTo(x + tw, lip - dir * 2); c.lineTo(x + tw * 0.1, lip + dir * L); c.fill();
+      const at = u => row ? dn(clamp(t + u / (w * 2), 0, 1)) : up(clamp(t + u / (w * 2), 0, 1));
+      c.fillStyle = C.s100; c.beginPath(); c.moveTo(x - tw, at(-tw) - dir); c.lineTo(x + tw, at(tw) - dir); c.lineTo(x, lip + dir * L); c.fill();
+      c.fillStyle = C.s400; c.beginPath(); c.moveTo(x + tw * 0.36, at(tw * 0.36) - dir); c.lineTo(x + tw, at(tw) - dir); c.lineTo(x, lip + dir * L); c.fill();
     }
-    c.fillStyle = C.s400; for (let i = 0; i < 34; i++) { const t = (i + 0.5) / 34, x = cx - w * 1.08 + t * w * 2.16, bow = 4 * t * (1 - t); cut(c, x, y - h * bow * 0.8 - er * 0.05, -Math.PI / 2 + (t - 0.5) * 1.5, er * 0.17, 1.2); cut(c, x, y + h * bow * 1.1 + er * 0.06, Math.PI / 2 - (t - 0.5) * 1.5, er * 0.14, 1); }
+    c.fillStyle = C.s400; for (let i = 0; i < 34; i++) { const t = (i + 0.5) / 34, x = X(t) + (t - 0.5) * er * 0.2; cut(c, x, up(t) - er * 0.05, -Math.PI / 2 + (t - 0.5) * 1.5, er * 0.17, 1.2); cut(c, x, dn(t) + er * 0.05, Math.PI / 2 - (t - 0.5) * 1.5, er * 0.14, 1); }
   }
 
   // The frame of impact when a sure guess is betrayed: ink and paper swap places.
@@ -205,14 +211,15 @@ export function createBeast(back, front, C, rng) {
   function jaws(R, q) {
     const n = 5, x = R.x - 10, w = R.w + 20, mid = R.y + R.h / 2, r = rng(look.seed + 6), T2 = R.h * 0.42;
     for (const d of [1, -1]) {
-      const y = mix(mid - d * R.h * 1.7, mid + d * 5, q), base = y - d * T2, far = base - d * R.h * 0.34;
+      const base = mix(mid - d * R.h * 2.1, mid - d * T2 * 0.5, q), far = base - d * R.h * 0.34;
       f.fillStyle = C.d950; f.beginPath(); f.moveTo(x - 8, base + d * 6); f.quadraticCurveTo(x + w / 2, far - d * R.h * 0.4, x + w + 8, base + d * 6); f.fill();
       f.fillStyle = C.r950; f.beginPath(); f.moveTo(x, base + d * 5); f.quadraticCurveTo(x + w / 2, far - d * R.h * 0.26, x + w, base + d * 5); f.fill();
       f.fillStyle = C.r600; for (let i = 0; i < 26; i++) { const t = (i + r()) / 26, h = 4 * t * (1 - t) * R.h * 0.3; cut(f, x + t * w, base - d * h * 0.9, d * Math.PI / 2 + (t - 0.5) * 0.8 * d, h * 0.8 + 3, 1.3); }
       f.fillStyle = C.s400; for (let i = 0; i < 40; i++) { const t = (i + r()) / 40, h = 4 * t * (1 - t) * R.h * 0.34 + 3; cut(f, x - 6 + t * (w + 12), base - d * h, -d * Math.PI / 2 + (t - 0.5) * 1.3 * d, 11 + r() * 10, 1.3); }
-      for (let i = 0; i < n; i++) { const k = x + w * i / n, tw = w / n, L = T2 * (0.86 + 0.2 * Math.sin((i + 0.5) / n * Math.PI));
-        f.fillStyle = C.s100; f.beginPath(); f.moveTo(k + 1, base); f.lineTo(k + tw - 1, base); f.lineTo(k + tw * 0.52, base + d * L); f.fill();
-        f.fillStyle = C.s400; f.beginPath(); f.moveTo(k + tw * 0.68, base); f.lineTo(k + tw - 1, base); f.lineTo(k + tw * 0.52, base + d * L); f.fill(); }
+      // Lower teeth sit between the upper ones, so the bite meshes.
+      for (let i = 0; i < (d > 0 ? n : n - 1); i++) { const tw = w / n, k = x + tw * (i + (d > 0 ? 0 : 0.5)), L = T2 * 0.96;
+        f.fillStyle = C.s100; f.beginPath(); f.moveTo(k + 1, base); f.lineTo(k + tw - 1, base); f.lineTo(k + tw * 0.5, base + d * L); f.fill();
+        f.fillStyle = C.s400; f.beginPath(); f.moveTo(k + tw * 0.68, base); f.lineTo(k + tw - 1, base); f.lineTo(k + tw * 0.5, base + d * L); f.fill(); }
     }
   }
 
