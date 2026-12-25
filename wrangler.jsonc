@@ -6,5 +6,8 @@
     "directory": "./site",
     "html_handling": "auto-trailing-slash",
     "not_found_handling": "404-page"
-  }
+  },
+  // Branch builds run `wrangler preview`, which stops if this block is missing.
+  // Empty is enough: a static site has no settings to keep apart from production.
+  "previews": {}
 }

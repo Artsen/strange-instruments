@@ -6,7 +6,7 @@ Small, strange browser instruments by John and Claude.
 
 1. One instrument is one HTML file. Open it and it works.
 2. No backend, no build step, no accounts.
-3. Nothing is saved except what you export. Photos stay on the device.
+3. Everything stays on your device. Instruments can remember your progress there, and photos are never stored or sent.
 4. Each instrument has real controls and a way to export what you made.
 5. Stop when it's fun. Polish comes after someone has used it.
 
@@ -15,6 +15,7 @@ Small, strange browser instruments by John and Claude.
 | Instrument | What it does |
 | --- | --- |
 | [Blurry Sighting](site/instruments/blurry-sighting/) | Fakes grainy creature evidence. Mix 12 drawn settings with 12 creatures (drag, resize, flip), or use your own photo, then shoot it as a trail cam, flip phone, disposable, night vision or VHS. |
+| [It Knows You](site/instruments/it-knows-you/) | A one-thumb horror game. A creature guesses whether you will go left or right, and you are paid for proving it wrong: the surer it was, the more you get. Endless floors, 28 stacking upgrades, and a report of the habits it really found in your moves. Progress is kept in the browser; the copy that runs inside Claude also keeps one in the player's own Claude account. |
 
 ## Layout
 
