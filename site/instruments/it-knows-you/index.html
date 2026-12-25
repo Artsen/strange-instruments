@@ -1,0 +1,1093 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>It Knows You</title>
+<meta name="claude:search" content="It Knows You is a one-thumb horror game. A woodcut creature guesses whether you will go left or right, and you are paid for being wrong about yourself: the surer it was, the bigger the payout. Stack upgrades, go down endless floors, and see the habits it really learned from your moves. A dark roguelike score-chaser, like a mind-reading machine crossed with a deckbuilder.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Montserrat:wght@600;700&family=Open+Sans:wght@400;600&family=Source+Serif+4:ital,wght@1,400;1,600&display=swap" rel="stylesheet">
+<style>
+/* Artsen Design System v0.5.3, Slate theme. Exact token values; only the ones used here.
+   One night palette in every viewer theme, because the game happens in the dark. */
+:root{color-scheme:dark;
+--ad-color-white:#FFFFFF;--ad-color-slate-100:#E6E8EC;--ad-color-slate-300:#B7BECA;--ad-color-slate-400:#9AA3B2;--ad-color-slate-500:#778394;--ad-color-slate-600:#566170;--ad-color-slate-700:#343B47;--ad-color-slate-800:#222833;--ad-color-slate-850:#151923;--ad-color-slate-900:#11131A;--ad-color-slate-925:#0F1115;--ad-color-slate-950:#080A12;
+--ad-color-signal-100:#FFE3EB;--ad-color-signal-300:#FFABC1;--ad-color-signal-400:#FF7096;--ad-color-signal-600:#B83B66;--ad-color-signal-800:#792443;--ad-color-signal-950:#421F30;--ad-color-ether-400:#B895F4;--ad-color-blue-400:#A7C8E7;--ad-color-carbon-900:#181916;
+--ad-role-canvas:var(--ad-color-slate-950);--ad-role-surface:var(--ad-color-slate-900);--ad-role-surface-hover:var(--ad-color-slate-850);--ad-role-surface-pressed:var(--ad-color-slate-800);--ad-role-ink:var(--ad-color-slate-100);--ad-role-ink-secondary:var(--ad-color-slate-300);--ad-role-ink-muted:var(--ad-color-slate-400);--ad-role-line:var(--ad-color-slate-700);--ad-role-line-strong:var(--ad-color-slate-500);--ad-role-accent:var(--ad-color-signal-400);--ad-role-action:var(--ad-color-slate-100);--ad-role-action-hover:var(--ad-color-slate-300);--ad-role-action-ink:var(--ad-color-slate-950);--ad-role-focus:var(--ad-color-blue-400);--ad-role-ether-text:var(--ad-color-ether-400);
+--ad-font-display:"Montserrat","Helvetica Neue",Helvetica,Arial,sans-serif;--ad-font-sans:"Open Sans","Helvetica Neue",Helvetica,Arial,sans-serif;--ad-font-serif:"Source Serif 4",Georgia,serif;
+--ad-radius-xs:2px;--ad-time-fast:100ms;--ad-time-normal:160ms;--ad-time-slow:240ms;--ad-ease-standard:cubic-bezier(.2,0,0,1);--ad-ease-enter:cubic-bezier(0,0,.2,1)}
+*{box-sizing:border-box;min-width:0}
+html,body{height:100%;margin:0;background:var(--ad-role-canvas)}
+body{color:var(--ad-role-ink);font:16px/1.45 var(--ad-font-sans);overflow:hidden;-webkit-tap-highlight-color:transparent;-webkit-text-size-adjust:100%}
+h1,h2,h3{font-family:var(--ad-font-display);letter-spacing:-.025em;line-height:1.08;margin:0;text-wrap:balance}
+p{margin:0}
+button{font:600 16px/1.2 var(--ad-font-sans);color:inherit;background:var(--ad-role-surface);border:1px solid var(--ad-role-line-strong);border-radius:var(--ad-radius-xs);min-height:44px;padding:8px 14px;cursor:pointer;touch-action:manipulation;user-select:none;-webkit-user-select:none}
+button:hover{background:var(--ad-role-surface-hover)}button:active{background:var(--ad-role-surface-pressed)}
+button:focus-visible{outline:2px solid var(--ad-role-focus);outline-offset:2px}
+button:disabled{opacity:.55;cursor:default}
+button.go{background:var(--ad-role-action);color:var(--ad-role-action-ink);border-color:var(--ad-role-action)}button.go:hover{background:var(--ad-role-action-hover)}
+[hidden]{display:none!important}
+.sr{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}
+#app{position:relative;height:100%;display:grid;grid-template-rows:auto minmax(0,1fr) auto auto auto;overflow:hidden}
+#app>canvas{position:absolute;inset:0;width:100%;height:100%;pointer-events:none}
+#front{z-index:5}
+#back{transition:transform var(--ad-time-slow) var(--ad-ease-standard)}
+#app[data-veil=draft] #back{transform:translateY(-12vh)}#app[data-veil=title] #hud,#app[data-veil=end] #hud,#app[data-veil=title] #stage,#app[data-veil=end] #stage{visibility:hidden}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+<div id="app">
+<canvas id="back" aria-hidden="true"></canvas>
+
+<style>
+#hud{position:relative;z-index:2;display:grid;grid-template-columns:minmax(0,1fr) auto;gap:4px 12px;padding:8px 16px 0;align-items:center;max-width:960px;width:100%;margin-inline:auto}
+#fl{font:700 20px/1.2 var(--ad-font-display);letter-spacing:-.025em}
+#menu{padding:0 12px;background:none;border-color:var(--ad-role-line)}
+.gauge{grid-column:1/-1;display:grid;grid-template-columns:minmax(0,1fr) auto;gap:10px;align-items:center;font-size:14px;font-variant-numeric:tabular-nums}
+.gauge div{height:10px;background:var(--ad-role-surface);border:1px solid var(--ad-role-line-strong);overflow:hidden}
+.gauge i{display:block;height:100%;width:100%;transform-origin:0 50%;transition:transform var(--ad-time-slow) var(--ad-ease-standard)}
+#sbar{background:var(--ad-color-slate-100)}#bbar{background:var(--ad-role-accent)}
+.gauge span{min-width:9.5em;text-align:right}
+</style>
+<header id="hud">
+<b id="fl">Floor 1</b><button id="menu" type="button">Menu</button>
+<div class="gauge"><div><i id="sbar"></i></div><span id="score">0 of 240</span></div>
+<div class="gauge"><div><i id="bbar"></i></div><span id="blood">20 of 20 blood</span></div>
+</header>
+
+<style>
+#stage{position:relative;z-index:2;pointer-events:none;display:flex;flex-direction:column;justify-content:flex-end;align-items:center;gap:4px;padding:0 16px 10px;text-align:center}
+#stage p{background:var(--ad-role-canvas);padding:2px 10px;max-width:34em}
+#stage p:empty{visibility:hidden}
+#say{font:italic 600 21px/1.3 var(--ad-font-serif)}#say.hint{font:600 16px/1.4 var(--ad-font-sans)}
+#omen{font-size:14px;color:var(--ad-role-ether-text);font-weight:600}
+#parts{font-size:14px;color:var(--ad-role-ink-secondary)}
+</style>
+<div id="stage"><p id="parts"></p><p id="say"></p><p id="omen"></p></div>
+
+<style>
+#read,#doors,#owned{position:relative;z-index:2;width:100%;max-width:960px;margin-inline:auto;background:var(--ad-role-canvas)}
+#read{display:grid;grid-template-columns:auto minmax(0,1fr) auto;gap:4px 12px;align-items:center;padding:6px 16px 8px;height:64px}
+#sure{font:700 34px/1 var(--ad-font-display);letter-spacing:-.025em;font-variant-numeric:tabular-nums;min-width:2.3em}
+#word{font-size:14px;color:var(--ad-role-ink-secondary);display:block;margin-bottom:5px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.track{position:relative;height:8px;background:var(--ad-role-surface);border:1px solid var(--ad-role-line-strong)}
+.track i{position:absolute;inset:0;transform-origin:0 50%;background:var(--ad-color-slate-300);transition:transform var(--ad-time-slow) var(--ad-ease-standard)}
+.hot .track i{background:var(--ad-role-accent)}.hot #sure{color:var(--ad-role-accent)}
+#breath{position:absolute;left:0;right:0;top:-4px;height:4px;background:var(--ad-role-ether-text);transform-origin:50% 50%}
+#wipe{font-size:14px;padding:4px 10px}
+#doors{display:grid;grid-auto-flow:column;grid-auto-columns:minmax(0,1fr);gap:8px;padding:0 16px;height:clamp(104px,19vh,176px)}
+#doors button{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:4px;padding:6px 4px;overflow:hidden;touch-action:none}
+#doors b{font:700 22px/1.1 var(--ad-font-display);letter-spacing:-.025em}
+@media(max-width:380px){#doors b{font-size:18px}}
+#doors .pay{white-space:nowrap;font-size:18px;font-weight:600;font-variant-numeric:tabular-nums;color:var(--ad-role-ink-secondary);transition:font-size var(--ad-time-normal) var(--ad-ease-standard)}
+#doors small{font-size:13px;color:var(--ad-role-ink-muted);min-height:1.3em}
+#doors .win .pay,#doors .win small{color:var(--ad-role-accent)}#doors .win{border-color:var(--ad-role-accent)}
+#owned{display:flex;gap:6px;align-items:center;overflow-x:auto;padding:8px 16px;height:48px;scrollbar-width:none}#owned::-webkit-scrollbar{display:none}
+#owned span{flex:none;font-size:13px;padding:4px 8px;border:1px solid var(--ad-role-line);color:var(--ad-role-ink-secondary);white-space:nowrap}
+#owned span.fire{color:var(--ad-role-action-ink);background:var(--ad-role-accent);border-color:var(--ad-role-accent)}
+</style>
+<section id="read" aria-label="How sure it is">
+<i id="breath" hidden></i>
+<span id="sure">50%</span><div><span id="word">It is guessing</span><div class="track"><i id="pbar"></i></div></div>
+<button id="wipe" type="button" hidden>Amnesia</button>
+</section>
+<div id="doors">
+<button type="button" data-m="0"><b>Left</b><span class="pay"></span><small></small></button>
+<button type="button" data-m="2" hidden><b>Through</b><span class="pay"></span><small></small></button>
+<button type="button" data-m="1"><b>Right</b><span class="pay"></span><small></small></button>
+</div>
+<div id="owned"></div>
+
+<style>
+.pop{position:absolute;z-index:6;font:700 var(--z,28px)/1 var(--ad-font-display);letter-spacing:-.025em;color:var(--ad-color-white);background:var(--ad-role-canvas);padding:4px 10px;pointer-events:none;white-space:nowrap;transform:translate(-50%,-50%);animation:rise .95s var(--ad-ease-enter) forwards}
+.pop.big{background:var(--ad-role-accent);color:var(--ad-color-carbon-900)}
+@keyframes rise{0%{transform:translate(-50%,-10%) scale(.6)}14%{transform:translate(-50%,-50%) scale(1.12)}24%{transform:translate(-50%,-50%) scale(1)}72%{transform:translate(-50%,-130%);opacity:1}100%{transform:translate(-50%,-190%);opacity:0}}
+</style>
+<div id="pops" aria-hidden="true"></div>
+<canvas id="front" aria-hidden="true"></canvas>
+<p class="sr" id="live" role="status"></p>
+
+<style>
+#veil{position:absolute;inset:0;z-index:10;overflow-y:auto;overscroll-behavior:contain;display:flex;flex-direction:column}
+#veil::before{content:"";flex:1 0 var(--gap,36vh)}
+#sheet{flex:none;background:var(--ad-role-canvas);border-top:2px solid var(--ad-role-line-strong);padding:20px 16px 0}
+#sheet>*{max-width:640px;margin-inline:auto}
+#sheet h1{font-size:clamp(42px,12vw,64px);line-height:1.04;font-weight:700}
+#sheet h2{font-size:28px;font-weight:700}
+#sheet h3{font-size:20px;font-weight:600;margin-top:28px;margin-bottom:4px}
+.lead{font-size:17px;color:var(--ad-role-ink-secondary);margin-top:10px!important}
+.voice{font:italic 600 19px/1.4 var(--ad-font-serif);margin-top:12px!important}
+.next{border-top:1px solid var(--ad-role-line);margin-top:14px!important;padding-top:12px;font-size:15px;color:var(--ad-role-ink-secondary)}.next b{color:var(--ad-role-ink)}.next em{font-style:normal;color:var(--ad-role-ether-text);font-weight:600}
+.picks{display:grid;gap:8px;margin-top:14px!important}
+.picks button{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:2px 12px;text-align:left;padding:12px 14px;min-height:68px;align-items:baseline}
+.picks b{font:600 18px/1.2 var(--ad-font-display);letter-spacing:-.025em}
+.picks small{font-size:13px;color:var(--ad-role-ink-muted)}
+.picks span{grid-column:1/-1;font-weight:400;font-size:15px;line-height:1.4;color:var(--ad-role-ink-secondary)}
+.picks .u{border-color:var(--ad-color-slate-300)}.picks .r{border-color:var(--ad-role-accent)}.picks .r small{color:var(--ad-role-accent)}
+.two{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:8px;margin-top:8px!important}
+.foot{position:sticky;bottom:0;background:var(--ad-role-canvas);padding:12px 0 16px;margin-top:16px!important}.foot .two{margin-top:0!important}
+.foot .go{min-height:56px;font-size:18px}
+dl{display:grid;grid-template-columns:1fr 1fr;gap:14px 16px;margin:18px auto 0}
+dt{font-size:14px;color:var(--ad-role-ink-secondary)}dd{margin:0;font:700 28px/1.15 var(--ad-font-display);letter-spacing:-.025em;font-variant-numeric:tabular-nums}dd small{display:block;font:400 14px/1.4 var(--ad-font-sans);letter-spacing:0;color:var(--ad-role-ink-muted)}
+.habit{padding:10px 0}.habit p{display:flex;justify-content:space-between;gap:12px;font-size:16px}.habit p b{white-space:nowrap;flex:none}
+.habit div{position:relative;height:10px;margin-top:6px;background:var(--ad-role-surface);border:1px solid var(--ad-role-line-strong)}.habit i{position:absolute;inset:0;background:var(--ad-role-accent);transform-origin:0 50%}.habit u{position:absolute;top:-4px;bottom:-4px;width:2px;background:var(--ad-color-white)}
+.fine{font-size:14px;color:var(--ad-role-ink-muted);margin-top:6px!important}
+.row{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:2px 14px;align-items:center;padding:10px 0;border-top:1px solid var(--ad-role-line)}.row p{font-size:15px;color:var(--ad-role-ink-secondary)}.row p b{color:var(--ad-role-ink);display:block;font-size:16px}.row button{min-width:104px}
+#msg{min-height:1.4em;font-size:14px;color:var(--ad-role-ink-secondary);margin-top:6px}
+</style>
+<div id="veil"><div id="sheet">
+<h1>It Knows You</h1>
+<p class="lead">Before every step it guesses which way you'll go. If it's right, it bites. If it's wrong, you get paid, and the surer it was, the more you get.</p>
+</div></div>
+</div>
+
+<script>
+{
+// Built from shared lib/ modules: random, save. Edit src/it-knows-you/, then run node build.mjs.
+// ---- lib/random.js ----
+// Seeded randomness, so the same seed always gives the same picture.
+
+// mulberry32: a small, fast seeded generator returning floats in [0, 1).
+function rng(seed) {
+  let a = seed | 0;
+  return () => {
+    a = (a + 0x6d2b79f5) | 0;
+    let t = Math.imul(a ^ (a >>> 15), 1 | a);
+    t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
+    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+  };
+}
+
+// Stateless hash of a pixel position and seed, in [0, 1). Same inputs, same value,
+// in any order, which keeps grain from reshuffling when other settings change.
+function hash(x, y, seed) {
+  let h = (Math.imul(x, 374761393) + Math.imul(y, 668265263) + Math.imul(seed, 2246822519)) | 0;
+  h = Math.imul(h ^ (h >>> 13), 1274126177);
+  h ^= h >>> 16;
+  return (h >>> 0) / 4294967296;
+}
+
+// Roughly Gaussian grain value centred on 0 (about -1.5 to 1.5), from three hashes.
+function grain(x, y, seed) {
+  return hash(x, y, seed) + hash(x, y, seed + 1) + hash(x, y, seed + 2) - 1.5;
+}
+
+// ---- lib/save.js ----
+// Saving an exported file. Inside a Claude artifact this uses the downloads
+// capability; on an ordinary web page (Cloudflare Pages) it uses a plain download
+// link. Either way, failures come back as a sentence to show the viewer.
+
+// Keep only characters that are safe in a file name.
+function safeFilename(name) {
+  return String(name).replace(/[^\w.-]+/g, '-').replace(/-+/g, '-').replace(/^-|-$/g, '').slice(0, 120) || 'export';
+}
+
+function createSaver() {
+  const inArtifact = !!(typeof window !== 'undefined' && window.claude && window.claude.use);
+  let dl = null, ready = !inArtifact;
+  if (inArtifact) {
+    window.claude.use('downloads').then(d => { dl = d; }, () => { dl = null; }).finally(() => { ready = true; });
+  }
+  // Resolves to a message for the viewer.
+  async function save(filename, blob) {
+    const name = safeFilename(filename);
+    if (!inArtifact) {
+      const a = document.createElement('a');
+      a.href = URL.createObjectURL(blob);
+      a.download = name;
+      document.body.appendChild(a);
+      a.click();
+      a.remove();
+      setTimeout(() => URL.revokeObjectURL(a.href), 4000);
+      return 'Saved.';
+    }
+    if (!ready) return 'Getting saving ready. Try again in a moment.';
+    if (!dl) return 'Saving files is not available in this view. Long-press the picture (or right-click) and save the image.';
+    try { await dl.save({ filename: name, data: blob }); return 'Saved.'; }
+    catch (err) {
+      const c = err && err.code;
+      if (c === 'declined') return 'Not saved.';
+      if (c === 'rate_limited') return 'One save at a time. Try again in a moment.';
+      return 'Saving is not available here. Long-press the picture (or right-click) and save the image.';
+    }
+  }
+  return { save };
+}
+// ---- end lib ----
+// ---- src/it-knows-you/engine.js ----
+// It Knows You: rules and the predictor. No DOM, no Math.random. All run state is
+// plain JSON, so a run can be saved, reloaded and replayed from its seed.
+//
+// Each turn the thing locks a guess before you move. If it is right it bites; if it
+// is wrong you are paid by how sure it was.
+
+// kind: c common, u uncommon, r rare. max: most copies you can hold (default endless).
+const UPGRADES = [
+  { id: 'skin', name: 'Loose Skin', kind: 'c', text: '+4 most blood, and heal 4.' },
+  { id: 'elbows', name: 'Sharp Elbows', kind: 'c', text: 'Every slip pays +50%.' },
+  { id: 'lefty', name: 'Left-Handed Lie', kind: 'c', text: 'Slipping left pays x1.6.' },
+  { id: 'righty', name: 'Right-Handed Lie', kind: 'c', text: 'Slipping right pays x1.6.' },
+  { id: 'feet', name: 'Quick Feet', kind: 'c', text: 'Each slip in a row adds +30% to the next.' },
+  { id: 'bitter', name: 'Bitter Blood', kind: 'c', text: 'Each bite in a row adds +35% to your next slip.' },
+  { id: 'zigzag', name: 'Zigzag', kind: 'c', text: 'Slipping by switching sides pays x1.5.' },
+  { id: 'stubborn', name: 'Stubborn', kind: 'c', text: 'Slipping by going the same way again pays x1.7.' },
+  { id: 'con', name: 'Long Con', kind: 'c', text: 'Slips pay x2 when it was 85% sure or more.' },
+  { id: 'small', name: 'Small Lies', kind: 'c', text: 'Slips pay x2 when it was under 60% sure.' },
+  { id: 'meat', name: 'Fresh Meat', kind: 'c', text: 'Heal 2 more after every floor.' },
+  { id: 'scab', name: 'Scab', kind: 'c', max: 2, text: 'Every 5th bite does nothing. Take it twice for every 4th.' },
+  { id: 'tongue', name: 'Second Tongue', kind: 'u', text: 'After 3 or more bites in a row, your next slip pays x2.5.' },
+  { id: 'amnesia', name: 'Amnesia', kind: 'u', max: 3, text: 'Once a floor, wipe its memory of you.' },
+  { id: 'tell', name: 'The Tell', kind: 'u', max: 3, text: 'Every 5th guess, its eye leans toward what it guessed. More copies, more often.' },
+  { id: 'flattery', name: 'Flattery', kind: 'u', max: 4, text: 'It gets cocky: it feels surer than it should, so slips pay more.' },
+  { id: 'missing', name: 'Blood Price', kind: 'u', text: 'Slips pay +8% for each blood you are missing.' },
+  { id: 'teeth', name: 'Tooth Collector', kind: 'u', text: 'Each tooth you knock out this run adds +15% to every slip.' },
+  { id: 'gather', name: 'Gathering Dark', kind: 'u', text: 'Every slip adds +4% to all later slips this run.' },
+  { id: 'leech', name: 'Leech', kind: 'u', max: 2, text: 'Heal 1 when you slip while it was 80% sure or more.' },
+  { id: 'fifth', name: 'Fifth Step', kind: 'u', text: 'Every 5th slip pays x3.' },
+  { id: 'door', name: 'Third Door', kind: 'r', max: 1, text: 'A new way out, straight through it. Harder to guess, for both of you.' },
+  { id: 'double', name: 'Doppelganger', kind: 'r', text: '40% chance that a slip pays twice.' },
+  { id: 'glass', name: 'Glass Bones', kind: 'r', text: 'Every slip pays x2.5. Your most blood is cut by a third.' },
+  { id: 'wish', name: 'Death Wish', kind: 'r', text: 'Slips pay x4 at 3 blood or less.' },
+  { id: 'wound', name: 'Old Wound', kind: 'r', max: 3, text: 'The first bite on each floor heals 1 instead.' },
+  { id: 'compound', name: 'Compound Lie', kind: 'r', text: 'Every floor you clear from now on adds another x1.2.' },
+  { id: 'heart', name: 'Second Heart', kind: 'r', text: 'The next time you would die, get up with 6 blood instead.' }
+];
+
+const OMENS = [
+  { id: 'breath', name: 'It holds its breath', text: 'Move within 3 seconds or it bites.' },
+  { id: 'shut', name: 'Eyes shut', text: 'You cannot see how sure it is.' },
+  { id: 'thirst', name: 'Thirst', text: 'Every bite takes 2 blood.' },
+  { id: 'long', name: 'Long memory', text: 'It thinks like it does three floors down.' },
+  { id: 'cold', name: 'Cold stairs', text: 'Slips pay nothing when it was under 65% sure.' },
+  { id: 'narrow', name: 'Narrow stairs', text: 'A 4th step the same way costs 1 blood.' }
+];
+
+// Bought with teeth between runs. cost grows by `grow` each level, without a ceiling
+// unless `max` is set.
+const ALTAR = [
+  { id: 'grudge', name: 'Old Grudge', text: '+10% pay on every slip, for good.', cost: 4, grow: 1.35 },
+  { id: 'thick', name: 'Thicker Blood', text: '+1 most blood, for good.', cost: 5, grow: 1.45 },
+  { id: 'haggle', name: 'Haggler', text: '+1 redraw each run.', cost: 8, grow: 2, max: 4 },
+  { id: 'gift', name: 'Parting Gift', text: 'Start each run with a random common upgrade.', cost: 15, grow: 2.2, max: 4 },
+  { id: 'palm', name: 'Wider Palm', text: 'Choose from four upgrades, not three.', cost: 30, grow: 1, max: 1 }
+];
+
+// What it learns to notice, by floor.
+const LESSONS = {
+  1: 'It watches your last move.',
+  2: 'Now it notices when you repeat and when you switch.',
+  3: 'Now it counts how long you stay on one side.',
+  4: 'It is noticing that you betray it when it looks sure.',
+  5: 'Its memory is getting longer.',
+  6: 'Now it watches what you do after a bite.',
+  7: 'Now it remembers how you got away.',
+  8: 'It can see which side pays you more.'
+};
+
+// The numbers that set the difficulty. Tuned by running thousands of scripted players.
+const TUNE = { base: 9, pow: 1.7, blood: 24, heal: 9, rest: 10, first: 340, grow: 1.33, steep: 1.018 };
+
+function createEngine(hash, tune = {}) {
+  const N = { ...TUNE, ...tune };
+  const CAP = 0.97, DECAY = 0.86, LOSS = 0.9, ETA = 1.2;
+  const byId = Object.fromEntries(UPGRADES.map(u => [u.id, u]));
+  const roll = (S, salt) => hash(S.n++, salt, S.seed);
+  const has = (S, id) => S.up[id] || 0;
+  const omen = (S, id) => S.omens.includes(id);
+  const last = S => S.moves[S.moves.length - 1];
+
+  // ---- the predictor ----
+  // Many small experts each count what you did in one kind of situation. Their
+  // votes are weighted by how well each has been reading you lately.
+  const level = S => S.floor + (omen(S, 'long') ? 3 : 0);
+  const memory = S => Math.min(9, Math.ceil(level(S) / 2));
+
+  function runLength(S) {
+    const h = S.moves; let n = 0;
+    for (let i = h.length - 1; i >= S.from && h[i].m === h[h.length - 1].m; i--) n++;
+    return n;
+  }
+
+  // [expert, key, relative]. Relative experts predict "same, or how far you moved"
+  // rather than a fixed side.
+  function contexts(S) {
+    const h = S.moves, n = h.length - S.from, f = level(S), K = S.K;
+    const out = [['A0', 'A0', 0]];
+    const at = i => h[h.length - i];
+    for (let k = 1, s = ''; k <= memory(S) && k <= n; k++) { s += at(k).m; out.push(['A' + k, 'A' + s, 0]); }
+    if (!n) return out;
+    if (f >= 2) for (let k = 1, s = ''; k <= Math.min(4, Math.ceil(f / 3)) && k < n; k++) {
+      s += (at(k).m - at(k + 1).m + K) % K; out.push(['W' + k, 'W' + s, 1]);
+    }
+    if (f >= 3) out.push(['R', 'R' + Math.min(9, runLength(S)), 1]);
+    if (f >= 6) { out.push(['C1', 'C' + at(1).c, 1]); out.push(['J', 'J' + Math.min(6, S.leash), 1]); }
+    if (f >= 7 && n > 1) out.push(['C2', 'D' + at(1).c + at(2).c + (at(1).m === at(2).m ? 's' : 'x'), 1]);
+    if (f >= 8) { const r = richest(S); if (r >= 0) out.push(['G', 'G' + r, 0]); }
+    return out;
+  }
+
+  const total = c => c.reduce((a, b) => a + b, 0);
+
+  function think(S) {
+    const K = S.K, a = Math.max(0.12, 0.36 - 0.02 * level(S)), prev = last(S);
+    const ctx = contexts(S), mix = new Array(K).fill(0), votes = [];
+    let W = 0;
+    for (const [name, key, rel] of ctx) {
+      const c = S.T[key] || [], n = total(c), d = new Array(K);
+      for (let m = 0; m < K; m++) {
+        const slot = rel ? (m - prev.m + K) % K : m;
+        d[m] = ((c[slot] || 0) + a) / (n + K * a);
+      }
+      const w = Math.exp(-ETA * (S.L[name] ?? 7)) * (n / (n + 0.6) + 1e-4);
+      votes.push([name, d]);
+      for (let m = 0; m < K; m++) mix[m] += w * d[m];
+      W += w;
+    }
+    for (let m = 0; m < K; m++) mix[m] /= W;
+    S.votes = votes; S.base = mix.slice();
+    const top = argmax(S, mix);
+    S.top = top; S.topP = mix[top];
+    // Second thoughts: how often do you go along with it when it is this sure?
+    S.meta = null;
+    if (level(S) >= 4) {
+      const z = zone(mix[top], K), c = S.T['Z' + z] || [0, 0], n = c[0] + c[1];
+      if (n > 1.4) {
+        const go = (c[0] + a) / (n + 2 * a), dz = mix.map((_, m) => m === top ? go : (1 - go) / (K - 1));
+        const wz = Math.exp(-ETA * (S.L['Z' + z] ?? 3)) * n / (n + 1), wb = Math.exp(-ETA * (S.L['B' + z] ?? 3));
+        for (let m = 0; m < K; m++) mix[m] = (wz * dz[m] + wb * mix[m]) / (wz + wb);
+        S.meta = dz;
+      }
+    }
+    const g = argmax(S, mix);
+    S.g = g;
+    let p = mix[g];
+    for (let i = 0; i < has(S, 'flattery'); i++) p += (1 - p) * 0.3;
+    S.p = Math.min(CAP, p);
+    S.lean = has(S, 'tell') > 0 && (S.moves.length + 1) % (6 - has(S, 'tell')) === 0;
+    return S;
+  }
+
+  // Ten steps of sureness, from a blind guess to certain.
+  const zone = (p, K) => Math.min(9, Math.floor((p - 1 / K) / (1 - 1 / K) * 10 + 1e-9));
+
+  function argmax(S, d) {
+    let best = 0, tie = 1;
+    for (let i = 1; i < d.length; i++) {
+      if (d[i] > d[best] + 1e-9) { best = i; tie = 1; }
+      else if (Math.abs(d[i] - d[best]) <= 1e-9 && roll(S, 11) < 1 / ++tie) best = i;
+    }
+    return best;
+  }
+
+  function learn(S, m) {
+    const K = S.K, prev = last(S);
+    for (const [name, d] of S.votes) { S.L[name] = LOSS * (S.L[name] ?? 7) - Math.log(Math.max(1e-3, d[m])); }
+    // How well first and second thoughts did, kept apart for each level of sureness.
+    const z = zone(S.topP, K), slip = d => -Math.log(Math.max(1e-3, d[m]));
+    S.L['B' + z] = 0.7 * (S.L['B' + z] ?? 3) + slip(S.base);
+    if (S.meta) S.L['Z' + z] = 0.7 * (S.L['Z' + z] ?? 3) + slip(S.meta);
+    const bump = (key, slot, size) => {
+      const c = S.T[key] || (S.T[key] = new Array(size).fill(0));
+      while (c.length < size) c.push(0);
+      for (let i = 0; i < c.length; i++) c[i] *= DECAY;
+      c[slot] += 1;
+    };
+    for (const [, key, rel] of contexts(S)) bump(key, rel ? (m - prev.m + K) % K : m, K);
+    bump('Z' + zone(S.topP, K), m === S.top ? 0 : 1, 2);
+  }
+
+  // ---- pay ----
+  // What slipping to side m would pay right now, and why.
+  function price(S, m) {
+    const K = S.K, p = S.p, prev = last(S), parts = [];
+    let pay = N.base * Math.pow((K - 1) * p / (1 - p), N.pow);
+    const plus = 0.5 * has(S, 'elbows') + 0.1 * S.grudge + 0.3 * has(S, 'feet') * S.streak
+      + 0.35 * has(S, 'bitter') * S.leash + 0.08 * has(S, 'missing') * (S.max - S.blood)
+      + 0.15 * has(S, 'teeth') * S.teeth + S.growth;
+    pay *= 1 + plus;
+    const x = (id, ok, f) => { const n = has(S, id); if (n && ok) { const v = Math.pow(f, n); pay *= v; parts.push([byId[id].name, v]); } };
+    x('lefty', m === 0, 1.6);
+    x('righty', m === 1, 1.6);
+    x('zigzag', prev && m !== prev.m, 1.5);
+    x('stubborn', prev && m === prev.m, 1.7);
+    x('con', p >= 0.85, 2);
+    x('small', p < 0.6, 2);
+    x('tongue', S.leash >= 3, 2.5);
+    x('fifth', (S.slips + 1) % 5 === 0, 3);
+    x('glass', true, 2.5);
+    x('wish', S.blood <= 3, 4);
+    if (S.compound > 1) { pay *= S.compound; parts.push(['Compound Lie', S.compound]); }
+    if (omen(S, 'cold') && p < 0.65) pay = 0;
+    return { pay: Math.round(pay), plus, parts };
+  }
+
+  function richest(S) {
+    // Uses only side bonuses, so it does not depend on the guess being made now.
+    const v = [];
+    const prev = last(S);
+    for (let m = 0; m < S.K; m++) {
+      let w = 1;
+      if (m === 0) w *= Math.pow(1.6, has(S, 'lefty'));
+      if (m === 1) w *= Math.pow(1.6, has(S, 'righty'));
+      if (prev) w *= m === prev.m ? Math.pow(1.7, has(S, 'stubborn')) : Math.pow(1.5, has(S, 'zigzag'));
+      v.push(w);
+    }
+    let b = 0, ties = 0;
+    for (let m = 1; m < v.length; m++) { if (v[m] > v[b] + 1e-9) { b = m; ties = 0; } else if (Math.abs(v[m] - v[b]) < 1e-9) ties++; }
+    return ties ? -1 : b;
+  }
+
+  // ---- floors ----
+  const target = f => Math.round(N.first * Math.pow(N.grow, f - 1) * Math.pow(N.steep, (f - 1) * (f - 1)) / 5) * 5;
+
+  function omensFor(seed, f) {
+    const n = f >= 18 ? 2 : f >= 12 || f % 3 === 0 ? 1 : 0, pool = OMENS.map(o => o.id), out = [];
+    // The first omen is always a gentle one.
+    if (f === 3) return [['narrow', 'cold'][Math.floor(hash(f, 77, seed) * 2)]];
+    for (let i = 0; i < n; i++) out.push(pool.splice(Math.floor(hash(f, 77 + i, seed) * pool.length), 1)[0]);
+    return out;
+  }
+
+  function newMeta() {
+    return { v: 1, runs: 0, best: 0, big: 0, teeth: 0, altar: {}, T: {}, hab: {}, seen: 0, guesses: 0, hits: 0, chance: 0 };
+  }
+
+  function newRun(meta, seed) {
+    const lv = id => meta.altar[id] || 0;
+    const S = {
+      v: 1, seed: seed | 0, n: 1, K: 2, floor: 1, score: 0, target: target(1), blood: N.blood + lv('thick'), max: N.blood + lv('thick'),
+      moves: [], from: 0, up: {}, order: [], streak: 0, leash: 0, slips: 0, bites: 0, floorBites: 0, growth: 0, compound: 1,
+      teeth: 0, earned: 0, grudge: lv('grudge'), redraws: 1 + lv('haggle'), palm: 3 + lv('palm'), wipes: 0, omens: [],
+      T: {}, L: {}, phase: 'play', offer: [], big: 0, bigP: 0, chance: 0, hits: 0, knew: 0
+    };
+    // It starts out half-remembering who you were last time.
+    for (const k in meta.T) { const n = total(meta.T[k]), f = Math.min(1, 1.6 / n); S.T[k] = meta.T[k].map(v => v * f); S.knew = 1; }
+    const commons = UPGRADES.filter(u => u.kind === 'c');
+    for (let i = 0; i < lv('gift'); i++) take(S, commons[Math.floor(roll(S, 5) * commons.length)].id, true);
+    return think(S);
+  }
+
+  // m: 0 left, 1 right, 2 through, -1 too slow. Returns what happened, for the page to show.
+  function step(S, m) {
+    if (S.phase !== 'play') return null;
+    const slow = m < 0, caught = slow || m === S.g;
+    const ev = { m, g: S.g, p: S.p, caught, slow, pay: 0, times: 1, parts: [], bite: 0, heal: 0, tooth: 0, step: 0, clear: false, dead: false, heart: false, streak: 0, leash: S.leash };
+    if (caught) {
+      S.bites++; S.floorBites++;
+      let bite = omen(S, 'thirst') ? 2 : 1;
+      const scab = has(S, 'scab');
+      if (scab && S.bites % (6 - scab) === 0) { bite = 0; ev.parts.push(['Scab', 0]); }
+      if (S.floorBites <= has(S, 'wound')) { bite = 0; ev.heal += heal(S, 1); ev.parts.push(['Old Wound', 0]); }
+      ev.bite = bite; S.blood -= bite;
+    } else {
+      const q = price(S, m), d = has(S, 'double') * 0.4;
+      ev.parts = q.parts; ev.times = 1 + Math.floor(d) + (roll(S, 21) < d % 1 ? 1 : 0);
+      ev.pay = q.pay * ev.times;
+      S.score += ev.pay; S.slips++;
+      S.growth += 0.04 * has(S, 'gather');
+      if (S.p >= 0.9) { S.teeth++; S.earned++; ev.tooth = 1; }
+      if (S.p >= 0.8 && has(S, 'leech')) ev.heal += heal(S, has(S, 'leech'));
+      if (ev.pay > S.big) { S.big = ev.pay; S.bigP = S.p; }
+    }
+    if (!slow) {
+      S.chance += 1 / S.K; if (caught) S.hits++;
+      learn(S, m);
+      S.moves.push({ m, g: S.g, c: caught ? 1 : 0, p: Math.round(S.p * 100), k: S.K });
+      if (omen(S, 'narrow') && runLength(S) >= 4 && S.score < S.target) { S.blood--; ev.step = 1; }
+    }
+    if (caught) { S.leash++; S.streak = 0; } else { S.leash = 0; S.streak++; }
+    ev.streak = S.streak;
+    if (S.score >= S.target) {
+      ev.clear = true;
+      const over = Math.min(5, Math.floor(Math.log2(Math.max(1, S.score / S.target))));
+      ev.over = over; ev.floor = S.floor;
+      if (S.blood < 0) S.blood = 0;
+      ev.healed = heal(S, N.heal + 2 * has(S, 'meat') + over);
+      ev.earned = 1 + Math.floor(S.floor / 5) + (over >= 2 ? 1 : 0);
+      S.earned += ev.earned;
+      if (has(S, 'compound')) S.compound *= Math.pow(1.2, has(S, 'compound'));
+      S.phase = 'draft'; deal(S);
+    } else if (S.blood <= 0) {
+      if (has(S, 'heart')) { S.up.heart--; S.blood = Math.min(S.max, 6); ev.heart = true; think(S); }
+      else { S.blood = 0; S.phase = 'dead'; ev.dead = true; }
+    } else if (!slow) think(S);
+    return ev;
+  }
+
+  function heal(S, n) { const b = S.blood; S.blood = Math.min(S.max, S.blood + n); return S.blood - b; }
+
+  function deal(S) {
+    const f = S.floor, w = { c: 60, u: 30 + f, r: 7 + f }, pool = UPGRADES.filter(u => !(u.max && has(S, u.id) >= u.max));
+    S.offer = [];
+    while (S.offer.length < S.palm && pool.length) {
+      // Pick a rarity, then an upgrade in it, so a long common list does not crowd out rares.
+      const kinds = ['c', 'u', 'r'].filter(k => pool.some(u => u.kind === k));
+      let t = roll(S, 31) * kinds.reduce((a, k) => a + w[k], 0), kind = kinds[kinds.length - 1];
+      for (const k of kinds) { t -= w[k]; if (t < 0) { kind = k; break; } }
+      const opts = pool.filter(u => u.kind === kind), u = opts[Math.floor(roll(S, 32) * opts.length)];
+      S.offer.push(u.id); pool.splice(pool.indexOf(u), 1);
+    }
+  }
+
+  function redraw(S) { if (S.phase !== 'draft' || S.redraws < 1) return false; S.redraws--; deal(S); return true; }
+
+  function take(S, id, quiet) {
+    if (!quiet && (S.phase !== 'draft' || !S.offer.includes(id))) return false;
+    S.up[id] = has(S, id) + 1;
+    if (!S.order.includes(id)) S.order.push(id);
+    if (id === 'skin') { S.max += 4; heal(S, 4); }
+    if (id === 'glass') { S.max = Math.max(3, Math.ceil(S.max * 2 / 3)); S.blood = Math.min(S.blood, S.max); }
+    if (id === 'door') S.K = 3;
+    if (!quiet) descend(S);
+    return true;
+  }
+
+  // Take no upgrade and heal instead.
+  function rest(S) { if (S.phase !== 'draft') return 0; const h = heal(S, N.rest); descend(S); return h; }
+
+  function descend(S) {
+    S.floor++; S.score = 0; S.target = target(S.floor); S.omens = omensFor(S.seed, S.floor);
+    S.floorBites = 0; S.wipes = has(S, 'amnesia'); S.offer = []; S.phase = 'play';
+    think(S);
+  }
+
+  function wipe(S) {
+    if (S.phase !== 'play' || S.wipes < 1) return false;
+    S.wipes--; S.T = {}; S.L = {}; S.from = S.moves.length; think(S); return true;
+  }
+
+  // ---- what it learned about you ----
+  // Plain counts from the moves you really made: [times yes, times in all, times a
+  // coin (or a three-sided die, once there are three doors) would have said yes].
+  function habits(moves) {
+    const t = {};
+    const add = (k, yes, chance) => { const c = t[k] || (t[k] = [0, 0, 0]); c[0] += yes ? 1 : 0; c[1]++; c[2] += chance; };
+    moves.forEach((v, i) => {
+      const a = moves[i - 1], b = moves[i - 2], sw = (v.k - 1) / v.k;
+      add('left', v.m === 0, 1 / v.k);
+      if (a) add(a.c ? 'bitten' : 'slipped', v.m !== a.m, sw);
+      if (a && b && a.m === b.m) add('twice', v.m !== a.m, sw);
+      if (v.p >= 80) add('sure', !v.c, sw);
+    });
+    return t;
+  }
+  // The habits that stand out from chance, strongest first. yes says which way it leans.
+  function tellHabits(t, min = 6) {
+    return Object.entries(t).filter(([, [, n]]) => n >= min).map(([k, [y, n, e]]) => {
+      const yes = y >= e, c = yes ? y : n - y, ex = yes ? e / n : 1 - e / n;
+      return { k, yes, c, n, rate: c / n, chance: ex, z: (c / n - ex) / Math.sqrt(ex * (1 - ex) / n) };
+    }).filter(h => h.rate - h.chance >= 0.12 && h.rate >= 0.5).sort((a, b) => b.z - a.z);
+  }
+
+  // Fold a finished run into what lasts.
+  function endRun(meta, S) {
+    const M = JSON.parse(JSON.stringify(meta));
+    M.runs++; M.best = Math.max(M.best, S.floor); M.big = Math.max(M.big, S.big); M.teeth += S.earned;
+    M.guesses += S.moves.length; M.hits += S.hits; M.chance += S.chance;
+    for (const k in M.T) { M.T[k] = M.T[k].map(v => v * 0.75); }
+    for (const k in S.T) { const c = M.T[k] || (M.T[k] = []); S.T[k].forEach((v, i) => { c[i] = (c[i] || 0) + v * 0.5; }); }
+    // Keep only what it has seen enough of, so the save stays small.
+    M.T = Object.fromEntries(Object.entries(M.T).map(([k, c]) => [k, c.map(v => +(v || 0).toFixed(2))]).filter(([, c]) => total(c) > 0.4)
+      .sort((a, b) => total(b[1]) - total(a[1])).slice(0, 260));
+    const t = habits(S.moves);
+    for (const k in t) { const c = M.hab[k] || (M.hab[k] = [0, 0, 0]); t[k].forEach((v, i) => { c[i] += v; }); }
+    return M;
+  }
+
+  const altarCost = (meta, id) => { const a = ALTAR.find(x => x.id === id), n = meta.altar[id] || 0; return a.max && n >= a.max ? null : Math.ceil(a.cost * Math.pow(a.grow, n)); };
+  function buy(meta, id) {
+    const c = altarCost(meta, id); if (c === null || meta.teeth < c) return null;
+    const M = JSON.parse(JSON.stringify(meta)); M.teeth -= c; M.altar[id] = (M.altar[id] || 0) + 1; return M;
+  }
+  // It forgets you; what you bought and your records stay.
+  function forget(meta) { const M = JSON.parse(JSON.stringify(meta)); M.T = {}; M.hab = {}; return M; }
+
+  return { newMeta, newRun, think, step, price, take, rest, redraw, wipe, endRun, buy, altarCost, forget, habits, tellHabits, omensFor, target, memory, level, byId };
+}
+
+// 1234 -> 1,234; 1.23M; and so on until the numbers get stupid.
+function short(n) {
+  if (n < 10000) return Math.round(n).toLocaleString('en-US');
+  const U = ['', 'K', 'M', 'B', 'T', 'Qa', 'Qi', 'Sx', 'Sp', 'Oc', 'No', 'Dc'];
+  const e = Math.floor(Math.log10(n) / 3);
+  if (e >= U.length) return n.toExponential(2).replace('e+', 'e');
+  let v = n / Math.pow(1000, e);
+  return (v >= 100 ? Math.round(v) : v >= 10 ? v.toFixed(1) : v.toFixed(2)) + U[e];
+}
+// ---- end engine ----
+// ---- src/it-knows-you/beast.js ----
+// Draws the thing: a woodcut animal made of tapered gouge marks around one big eye.
+// Flat colours only. The body is cut once per floor; only eyes, jaw and hands move.
+// `rng` is lib/random's seeded generator, `C` the palette (colour strings).
+
+function createBeast(back, front, C, rng) {
+  const g = back.getContext('2d'), f = front.getContext('2d');
+  let W = 0, H = 0, D = 1, box = { x: 0, y: 0, w: 0, h: 0 }, look = { seed: 1, floor: 1, teethOut: 0 };
+  let body = null, handArt = null, eyes = [], cx = 0, cy = 0, er = 50;
+  const st = { p: 0.5, open: 0.12, dil: 0.4, lid: 1, gx: 0, gy: 0, tx: 0, ty: 0, blink: 0, nextBlink: 2, nextLook: 1, hurt: 0, cut: 0, cutP: 0, snap: 0, dead: 0, lean: null, hidden: false };
+  const slams = [], bits = [], claws = [];
+  const TAU = Math.PI * 2, clamp = (v, a, b) => Math.min(b, Math.max(a, v)), mix = (a, b, t) => a + (b - a) * t;
+
+  // One gouge mark: starts at a point, swells, ends at a point.
+  function cut(c, x, y, a, len, w, bend = 0) {
+    const x2 = x + Math.cos(a) * len, y2 = y + Math.sin(a) * len, nx = -Math.sin(a), ny = Math.cos(a);
+    const mx = (x + x2) / 2 + nx * bend, my = (y + y2) / 2 + ny * bend;
+    c.beginPath(); c.moveTo(x, y); c.quadraticCurveTo(mx + nx * w, my + ny * w, x2, y2); c.quadraticCurveTo(mx - nx * w, my - ny * w, x, y); c.fill();
+  }
+
+  function antler(c, r, x, y, a, len, w, depth) {
+    const x2 = x + Math.cos(a) * len, y2 = y + Math.sin(a) * len, nx = -Math.sin(a), ny = Math.cos(a);
+    c.fillStyle = C.s500; c.beginPath(); c.moveTo(x + nx * w, y + ny * w); c.lineTo(x2 + nx * w * 0.55, y2 + ny * w * 0.55); c.lineTo(x2 - nx * w * 0.55, y2 - ny * w * 0.55); c.lineTo(x - nx * w, y - ny * w); c.fill();
+    c.fillStyle = C.s300;
+    for (let i = 0; i < len / 7; i++) { const t = i * 7 / len; cut(c, mix(x, x2, t) - nx * w * 0.8, mix(y, y2, t) - ny * w * 0.8, a + 0.35, 9, 0.9); }
+    if (depth < 1 || len < 8) { c.fillStyle = C.s300; cut(c, x2 - Math.cos(a) * 3, y2 - Math.sin(a) * 3, a, len * 0.8, w * 0.7); return; }
+    antler(c, r, x2, y2, a - 0.28 - r() * 0.3, len * (0.68 + r() * 0.14), w * 0.62, depth - 1);
+    antler(c, r, x2, y2, a + 0.3 + r() * 0.35, len * (0.55 + r() * 0.2), w * 0.58, depth - 1);
+  }
+
+  function carve() {
+    body = document.createElement('canvas'); body.width = Math.ceil(W * D); body.height = Math.ceil(H * D);
+    const c = body.getContext('2d'); c.scale(D, D);
+    const r = rng(look.seed * 31 + 7), kind = look.seed % 4, n = look.floor, grow = Math.min(1, n / 14);
+    // Faint cut marks in the dark behind it, thinning toward the edges.
+    c.fillStyle = C.s850;
+    for (let i = 0; i < 260; i++) { const a = r() * TAU, d = er * (2.6 + r() * 5); cut(c, cx + Math.cos(a) * d, cy + Math.sin(a) * d, a, 18 + r() * 46, 1.1); }
+    // What grows from its head.
+    if (kind === 0 || kind === 3) for (const s of [-1, 1]) {
+      const a = -Math.PI / 2 + s * (0.42 + r() * 0.12), R = er * 1.75;
+      antler(c, rng(look.seed + 3), cx + Math.cos(a) * R * 0.9, cy + Math.sin(a) * R * 0.9, a + s * 0.12, er * (0.62 + 0.3 * grow), er * 0.13, n > 8 ? 4 : n > 3 ? 3 : 2);
+    }
+    if (kind === 1) for (let i = 0; i < 13 + Math.min(14, n); i++) {
+      const a = -Math.PI / 2 + (r() - 0.5) * 2.1, L = er * (0.9 + r() * (0.8 + grow)); c.fillStyle = i % 3 ? C.s500 : C.s300;
+      cut(c, cx + Math.cos(a) * er * 1.6, cy + Math.sin(a) * er * 1.6, a + (r() - 0.5) * 0.2, L, er * 0.075, (r() - 0.5) * er * 0.4);
+    }
+    if (kind === 2 || kind === 3) for (const s of [-1, 1]) {
+      const a = -Math.PI / 2 + s * 0.86, bx = cx + Math.cos(a) * er * 1.7, by = cy + Math.sin(a) * er * 1.7;
+      c.fillStyle = C.s700; cut(c, bx, by, a - s * 0.18, er * (1.5 + grow * 0.5), er * 0.42, s * er * 0.1); c.fillStyle = C.d950; cut(c, bx, by, a - s * 0.18, er * (1.2 + grow * 0.4), er * 0.2, s * er * 0.1);
+      c.fillStyle = C.s400; for (let i = 0; i < 9; i++) cut(c, bx + (r() - 0.5) * er * 0.5, by + (r() - 0.5) * er * 0.3, a - s * 0.18 + (r() - 0.5) * 0.3, er * (0.6 + r() * 0.8), 1.4);
+    }
+    // Shoulders and hide, cut in rings from the outside in so nearer tufts overlap farther ones.
+    const reach = a => { const dn = Math.max(0, Math.sin(a)); return er * (2.05 + 3.4 * dn * dn + 1.9 * Math.pow(Math.abs(Math.cos(a)), 3) * (dn > 0 ? 1 : 0.25)); };
+    const tones = [C.s850, C.s800, C.s700, C.s600, C.s500, C.s400, C.s300];
+    const maxR = Math.hypot(W, H);
+    for (let d = Math.min(maxR, er * 5.6); d > er * 1.02; d -= er * 0.105) {
+      const m = Math.max(24, Math.floor(d * TAU / (er * 0.15)));
+      for (let i = 0; i < m; i++) {
+        const a = (i + r()) / m * TAU, R = reach(a) * (0.94 + r() * 0.1); if (d > R) continue;
+        const x = cx + Math.cos(a) * d * 1.06, y = cy + Math.sin(a) * d;
+        if (x < -40 || x > W + 40 || y > H + 40 || y < -40) continue;
+        const flow = a + Math.sin(a * 3 + d / er * 1.4 + look.seed) * 0.34 + (r() - 0.5) * 0.3, len = er * (0.24 + r() * 0.24);
+        c.fillStyle = C.s925; cut(c, x, y, flow, len * 1.25, er * 0.085);
+        // Light falls from the upper left; the hide darkens as it leaves the eye.
+        const lit = Math.cos(a + 2.35) * 0.5 + 0.5, near = 1 - (d - er) / (R - er + 1), v = lit * 3.6 + near * 2.4 + r() * 1.6 - 0.9;
+        c.fillStyle = tones[clamp(Math.floor(v), 0, 6)];
+        cut(c, x, y, flow, len, 1.15); if (r() < 0.7) cut(c, x - Math.sin(flow) * 2.6, y + Math.cos(flow) * 2.6, flow + 0.12, len * 0.7, 0.8);
+      }
+    }
+    // More eyes the deeper you go.
+    eyes = []; const count = Math.min(26, Math.floor((n - 1) * 1.5));
+    for (let i = 0, tries = 0; eyes.length < count && tries < 900; tries++) {
+      const a = r() * TAU, R = reach(a), d = er * 1.5 + r() * (R * 0.86 - er * 1.5), x = cx + Math.cos(a) * d * 1.06, y = cy + Math.sin(a) * d, s = er * (0.1 + r() * 0.13);
+      if (x < 14 || x > W - 14 || y > box.y + box.h - 8 || y < box.y + 6) continue;
+      if (Math.abs(x - cx) < er * 1.75 && y > cy + er * 0.9 && y < cy + er * 2.9) continue;
+      if (eyes.some(e => Math.hypot(e.x - x, e.y - y) < (e.s + s) * 1.9)) continue;
+      eyes.push({ x, y, s, a: (r() - 0.5) * 0.9, b: r() * 6 }); i++;
+    }
+    handArt = null;
+  }
+
+  // One long hand, palm at the top, claws pointing down.
+  function hand() {
+    if (handArt) return handArt;
+    const S = 260, a = document.createElement('canvas'); a.width = a.height = S * D; const c = a.getContext('2d'); c.scale(D, D); const r = rng(look.seed + 99);
+    const limb = (pts, w) => { for (let i = 0; i < pts.length - 1; i++) { const [x, y] = pts[i], [u, v] = pts[i + 1], an = Math.atan2(v - y, u - x), nx = -Math.sin(an), ny = Math.cos(an), w1 = w * (1 - i * 0.2), w2 = w * (0.86 - i * 0.2);
+      c.fillStyle = C.s700; c.beginPath(); c.moveTo(x + nx * w1, y + ny * w1); c.lineTo(u + nx * w2, v + ny * w2); c.lineTo(u - nx * w2, v - ny * w2); c.lineTo(x - nx * w1, y - ny * w1); c.fill(); c.beginPath(); c.arc(u, v, w2 * 1.12, 0, TAU); c.fill();
+      const L = Math.hypot(u - x, v - y); for (let k = 0; k < L / 4; k++) { const t = k * 4 / L; c.fillStyle = k % 3 ? C.s400 : C.s300; cut(c, mix(x, u, t) + nx * w1 * 0.9, mix(y, v, t) + ny * w1 * 0.9, an - 1.2, w1 * (0.7 + r() * 0.6), 0.9); } }
+      const [x, y] = pts[pts.length - 2], [u, v] = pts[pts.length - 1], an = Math.atan2(v - y, u - x); c.fillStyle = C.s100; cut(c, u - Math.cos(an) * 4, v - Math.sin(an) * 4, an + 0.12, 38, 7, 5); };
+    c.fillStyle = C.s700; c.beginPath(); c.moveTo(92, 0); c.lineTo(168, 0); c.lineTo(192, 74); c.lineTo(170, 112); c.lineTo(92, 114); c.lineTo(66, 78); c.fill();
+    c.fillStyle = C.s400; for (let i = 0; i < 70; i++) cut(c, 74 + r() * 112, r() * 96, 1.4 + (r() - 0.5) * 0.4, 12 + r() * 16, 1);
+    limb([[74, 78], [38, 116], [26, 158]], 11); limb([[96, 104], [82, 158], [78, 206]], 11.5); limb([[126, 108], [126, 170], [126, 218]], 12); limb([[154, 106], [170, 160], [176, 208]], 11.5); limb([[182, 80], [218, 116], [230, 156]], 10.5);
+    return handArt = a;
+  }
+
+  function almond(c, x, y, w, h, up = 1, dn = 1) { c.beginPath(); c.moveTo(x - w, y); c.quadraticCurveTo(x, y - h * 2 * up, x + w, y); c.quadraticCurveTo(x, y + h * 2 * dn, x - w, y); c.closePath(); }
+
+  function pupil(c, x, y, r, dil, kind) {
+    c.beginPath(); const w = r * mix(0.13, 0.78, dil);
+    if (kind === 0) { c.moveTo(x, y - r * 0.92); c.quadraticCurveTo(x + w * 1.5, y, x, y + r * 0.92); c.quadraticCurveTo(x - w * 1.5, y, x, y - r * 0.92); }
+    else if (kind === 1) { const h = r * mix(0.16, 0.5, dil); const q = Math.min(h, r * 0.3), L = x - r * 0.8, R = x + r * 0.8; c.moveTo(L + q, y - h); c.lineTo(R - q, y - h); c.quadraticCurveTo(R + q * 0.3, y, R - q, y + h); c.lineTo(L + q, y + h); c.quadraticCurveTo(L - q * 0.3, y, L + q, y - h); }
+    else if (kind === 2) c.arc(x, y, w, 0, TAU);
+    else for (let i = 0; i < 16; i++) { const a = i / 16 * TAU, R = i % 2 ? w * 0.55 : r * mix(0.45, 0.95, dil); c.lineTo(x + Math.cos(a) * R, y + Math.sin(a) * R); }
+    c.fill();
+  }
+
+  function bigEye(c, inv) {
+    const w = er * 1.18, open = clamp(st.lid - st.blink, 0, 1.15), h = er * 0.8 * open;
+    c.fillStyle = C.d950; almond(c, cx, cy, w * 1.17, er * 0.92, 1, 0.95); c.fill();
+    c.save(); almond(c, cx, cy, w, h, 1, 0.92); c.clip();
+    c.fillStyle = inv ? C.s100 : C.s100; c.fillRect(cx - w, cy - er * 2, w * 2, er * 4);
+    // Shadow under the upper lid.
+    c.fillStyle = C.s300; c.beginPath(); c.moveTo(cx - w, cy - er * 2); c.lineTo(cx + w, cy - er * 2); c.lineTo(cx + w, cy); c.quadraticCurveTo(cx, cy - h * 1.62, cx - w, cy); c.fill();
+    const vr = rng(look.seed + 5); c.strokeStyle = C.r600; c.lineWidth = 1.1;
+    for (let i = 0; i < 6 + Math.round(st.p * 16); i++) { const s = i % 2 ? 1 : -1; let x = cx + s * w, y = cy + (vr() - 0.5) * er * 0.5; c.beginPath(); c.moveTo(x, y); for (let k = 0; k < 4; k++) { x -= s * er * (0.05 + vr() * 0.09); y += (vr() - 0.5) * er * 0.14; c.lineTo(x, y); } c.stroke(); }
+    const ix = cx + st.gx * er * 0.5, iy = cy + st.gy * er * 0.3, ir = er * 0.66;
+    c.fillStyle = C.r950; c.beginPath(); c.arc(ix, iy, ir * 1.07, 0, TAU); c.fill(); c.fillStyle = C.r400; c.beginPath(); c.arc(ix, iy, ir, 0, TAU); c.fill();
+    const lr = rng(look.seed + 8); for (let i = 0; i < 76; i++) { const a = i / 76 * TAU; c.fillStyle = i % 3 ? C.r800 : C.r950; cut(c, ix + Math.cos(a) * ir, iy + Math.sin(a) * ir, a + Math.PI, ir * (0.3 + lr() * 0.42), 1.5); }
+    c.fillStyle = C.r100; for (let i = 0; i < 40; i++) { const a = (i + 0.5) / 40 * TAU; cut(c, ix + Math.cos(a) * ir * 0.4, iy + Math.sin(a) * ir * 0.4, a, ir * (0.12 + lr() * 0.22), 0.9); }
+    c.fillStyle = C.d950; pupil(c, ix, iy, ir, st.dil, look.seed % 4);
+    c.fillStyle = C.white; c.beginPath(); c.ellipse(ix - ir * 0.34, iy - ir * 0.42, ir * 0.17, ir * 0.1, -0.6, 0, TAU); c.fill();
+    c.restore();
+    c.strokeStyle = C.d950; c.lineWidth = 3; almond(c, cx, cy, w, h, 1, 0.92); c.stroke();
+    // Lashes, cut as light gouges off the lid.
+    c.fillStyle = inv ? C.d950 : C.s300; for (let i = 0; i < 23; i++) { const t = (i + 0.5) / 23, x = cx - w + t * w * 2, y = cy - 4 * h * t * (1 - t) * 1.0 - 2, a = -Math.PI / 2 + (t - 0.5) * 1.7; cut(c, x, y, a, er * (0.2 + 0.16 * Math.sin(t * Math.PI)), 1.9, (t - 0.5) * 7); }
+  }
+
+  function littleEye(c, e, t) {
+    const b = Math.max(0, 1 - Math.abs(((t * 0.35 + e.b) % 6) - 0.1) * 12), h = e.s * 0.62 * (1 - b) * clamp(0.55 + st.p * 0.6, 0, 1.1);
+    c.save(); c.translate(e.x, e.y); c.rotate(e.a); c.fillStyle = C.d950; almond(c, 0, 0, e.s * 1.3, e.s * 0.8); c.fill();
+    if (h > 0.6) { almond(c, 0, 0, e.s, h); c.save(); c.clip(); c.fillStyle = C.s300; c.fillRect(-e.s, -e.s * 2, e.s * 2, e.s * 4); const x = st.gx * e.s * 0.42, y = st.gy * e.s * 0.2; c.fillStyle = C.r400; c.beginPath(); c.arc(x, y, e.s * 0.56, 0, TAU); c.fill(); c.fillStyle = C.d950; pupil(c, x, y, e.s * 0.56, st.dil, look.seed % 4); c.restore(); }
+    c.restore();
+  }
+
+  function mouth(c) {
+    const w = er * (1.5 + Math.min(0.5, look.floor * 0.035)), y = cy + er * 1.68, o = clamp(st.open, 0, 1), h = er * (0.1 + 0.62 * o), n = 9 + Math.min(8, Math.floor(look.floor * 0.7));
+    c.fillStyle = C.d950; almond(c, cx, y, w * 1.1, h * 0.72 + er * 0.12, 0.8, 1.1); c.fill();
+    c.fillStyle = C.r950; almond(c, cx, y + h * 0.1, w * 0.86, h * 0.5, 0.7, 1); c.fill();
+    const tr = rng(look.seed + 21), out = new Set(); const or = rng(look.seed + 40); for (let i = 0; i < Math.min(look.teethOut, n * 2 - 6); i++) { let k; do k = Math.floor(or() * n * 2); while (out.has(k)); out.add(k); }
+    for (const row of [0, 1]) for (let i = 0; i < n; i++) {
+      const t = (i + 0.5) / n, x = cx - w + t * w * 2, bow = 4 * t * (1 - t), lip = row ? y + h * bow * 1.1 * 0.92 : y - h * bow * 0.8 * 0.92, L = er * (0.2 + 0.16 * bow + tr() * 0.1), tw = w / n * 0.86, dir = row ? -1 : 1;
+      if (out.has(row * n + i)) continue;
+      c.fillStyle = C.s100; c.beginPath(); c.moveTo(x - tw, lip - dir * 2); c.lineTo(x + tw, lip - dir * 2); c.lineTo(x + tw * 0.1, lip + dir * L); c.fill();
+      c.fillStyle = C.s400; c.beginPath(); c.moveTo(x + tw * 0.35, lip - dir * 2); c.lineTo(x + tw, lip - dir * 2); c.lineTo(x + tw * 0.1, lip + dir * L); c.fill();
+    }
+    c.fillStyle = C.s400; for (let i = 0; i < 34; i++) { const t = (i + 0.5) / 34, x = cx - w * 1.08 + t * w * 2.16, bow = 4 * t * (1 - t); cut(c, x, y - h * bow * 0.8 - er * 0.05, -Math.PI / 2 + (t - 0.5) * 1.5, er * 0.17, 1.2); cut(c, x, y + h * bow * 1.1 + er * 0.06, Math.PI / 2 - (t - 0.5) * 1.5, er * 0.14, 1); }
+  }
+
+  // The frame of impact when a sure guess is betrayed: ink and paper swap places.
+  function impact(c) {
+    c.fillStyle = C.s100; c.fillRect(0, 0, W, H); const r = rng(Math.floor(st.cut * 1000) + 3); c.fillStyle = C.d950; const n = 90;
+    for (let i = 0; i < n; i++) { const a = (i + r()) / n * TAU, d = er * (1.7 + r() * 1.1); cut(c, cx + Math.cos(a) * d, cy + Math.sin(a) * d, a, Math.max(W, H), 3 + r() * 13); }
+    const lid = st.lid; st.lid = 1.15; bigEye(c, true); st.lid = lid; mouth(c);
+  }
+
+  function frame(t, dt, calm) {
+    if (!W) return;
+    const k = 1 - Math.pow(0.0008, dt), quick = 1 - Math.pow(0.00001, dt);
+    const show = st.hidden ? 0.5 : st.p;
+    if (st.dead) { st.open += (1 - st.open) * k; st.dil += (0.95 - st.dil) * k; st.lid += (1.12 - st.lid) * k; }
+    else {
+      const sure = clamp((show - 0.5) / 0.47, 0, 1);
+      st.open += ((st.snap > 0 ? 0 : st.hurt > 0 ? 1 : 0.1 + sure * 0.62) - st.open) * (st.snap > 0 || st.hurt > 0 ? quick : k);
+      st.dil += ((st.hurt > 0 ? 0.02 : 0.16 + sure * 0.72) - st.dil) * (st.hurt > 0 ? quick : k);
+      st.lid += ((st.hidden ? 0.06 : st.hurt > 0 ? 1.15 : 0.62 + sure * 0.44) - st.lid) * k;
+    }
+    st.hurt -= dt; st.snap -= dt; st.cut -= dt; st.nextBlink -= dt; st.nextLook -= dt;
+    st.blink = st.nextBlink < 0.09 && st.nextBlink > -0.09 && !st.dead ? 1 - Math.abs(st.nextBlink) / 0.09 : 0; if (st.nextBlink < -0.09) st.nextBlink = 1.8 + Math.random() * 4;
+    if (st.lean !== null && !st.gazeHold) { st.tx = st.lean === 0 ? -0.72 : st.lean === 1 ? 0.72 : 0; st.ty = st.lean === 2 ? 0.8 : 0.05; }
+    else if (st.gazeHold > 0) st.gazeHold -= dt;
+    else if (st.nextLook < 0) { st.nextLook = 0.5 + Math.random() * 1.6; st.tx = (Math.random() - 0.5) * 0.16; st.ty = (Math.random() - 0.5) * 0.2; }
+    st.gx += (st.tx - st.gx) * quick; st.gy += (st.ty - st.gy) * quick;
+    if (calm) st.cut = 0;
+
+    g.setTransform(D, 0, 0, D, 0, 0);
+    if (st.cut > 0) impact(g);
+    else {
+      g.fillStyle = C.s950; g.fillRect(0, 0, W, H);
+      const s = calm ? 1 : 1 + Math.sin(t * 1.3) * 0.006 + clamp((show - 0.5) * 0.05, 0, 0.03);
+      g.save(); g.translate(cx, cy); g.scale(s, s); g.translate(-cx, -cy); if (body) g.drawImage(body, 0, 0, W, H); for (const e of eyes) littleEye(g, e, t); mouth(g); bigEye(g); g.restore();
+    }
+
+    f.setTransform(D, 0, 0, D, 0, 0); f.clearRect(0, 0, W, H);
+    for (let i = slams.length - 1; i >= 0; i--) {
+      const s = slams[i]; s.t += dt; if (s.t > 0.44) { slams.splice(i, 1); continue; }
+      const q = s.t < 0.06 ? s.t / 0.06 : s.t < 0.2 ? 1 : 1 - Math.pow((s.t - 0.2) / 0.24, 2), R = s.rect;
+      if (s.side === 2) { jaws(R, q); continue; }
+      // The hand reaches in from the outer edge of the screen, the arm trailing off it.
+      const z = Math.max(R.w * 1.02, 180), away = (1 - q) * Math.max(H, 700) * 0.7;
+      f.save(); f.translate(R.x + R.w / 2, R.y + R.h * 0.62); if (s.side) f.scale(-1, 1); f.rotate(-0.72); f.translate(0, -away);
+      const A = Math.max(W, H), top = -z * 0.72, wr = z * 0.15; f.fillStyle = C.d950; f.beginPath(); f.moveTo(-wr * 1.25, top + 8); f.lineTo(-wr * 2.9, top - A); f.lineTo(wr * 2.9, top - A); f.lineTo(wr * 1.25, top + 8); f.fill();
+      const ar = rng(look.seed + 5); for (let k = 0; k < 420; k++) { const t = 1 - k / 420, d = t * t * Math.min(A, z * 3.4), w2 = wr * (1 + d / A * 1.9), u = ar() * 2 - 1, an = Math.PI / 2 + u * 0.42 + (ar() - 0.5) * 0.3; f.fillStyle = u < -0.35 ? C.s400 : u < 0.3 ? C.s600 : C.s700; cut(f, u * w2, top - d, an, z * (0.12 + ar() * 0.1), 1.5); }
+      f.drawImage(hand(), -z / 2, top, z, z); f.restore();
+    }
+    for (let i = claws.length - 1; i >= 0; i--) { const c = claws[i]; c.t += dt; if (c.t > 0.5) { claws.splice(i, 1); continue; } const L = Math.min(1, c.t / 0.07), w = c.t > 0.2 ? 1 - (c.t - 0.2) / 0.3 : 1; f.fillStyle = C.r400; for (let k = -1; k <= 1; k++) cut(f, c.x + k * c.w * 0.2 - c.w * 0.08, c.y + 6 + Math.abs(k) * 8, 1.42, (c.h - 18) * L, 7 * w, 5); }
+    for (let i = bits.length - 1; i >= 0; i--) {
+      const b = bits[i]; b.t += dt; b.vy += 1500 * dt; b.x += b.vx * dt; b.y += b.vy * dt; b.a += b.va * dt; if (b.y > H + 40 || b.t > 2) { bits.splice(i, 1); continue; }
+      f.save(); f.translate(b.x, b.y); f.rotate(b.a);
+      if (b.tooth) { f.fillStyle = C.s100; f.beginPath(); f.moveTo(-b.s * 0.5, -b.s); f.lineTo(b.s * 0.5, -b.s); f.lineTo(0, b.s); f.fill(); f.fillStyle = C.r600; f.fillRect(-b.s * 0.5, -b.s - 4, b.s, 5); }
+      else { f.fillStyle = b.c; cut(f, 0, -b.s, Math.PI / 2, b.s * 2, b.s * 0.55); }
+      f.restore();
+    }
+  }
+
+  // Its mouth, closing on the middle door.
+  function jaws(R, q) {
+    const n = 5, x = R.x - 10, w = R.w + 20, mid = R.y + R.h / 2, r = rng(look.seed + 6), T2 = R.h * 0.42;
+    for (const d of [1, -1]) {
+      const y = mix(mid - d * R.h * 1.7, mid + d * 5, q), base = y - d * T2, far = base - d * R.h * 0.34;
+      f.fillStyle = C.d950; f.beginPath(); f.moveTo(x - 8, base + d * 6); f.quadraticCurveTo(x + w / 2, far - d * R.h * 0.4, x + w + 8, base + d * 6); f.fill();
+      f.fillStyle = C.r950; f.beginPath(); f.moveTo(x, base + d * 5); f.quadraticCurveTo(x + w / 2, far - d * R.h * 0.26, x + w, base + d * 5); f.fill();
+      f.fillStyle = C.r600; for (let i = 0; i < 26; i++) { const t = (i + r()) / 26, h = 4 * t * (1 - t) * R.h * 0.3; cut(f, x + t * w, base - d * h * 0.9, d * Math.PI / 2 + (t - 0.5) * 0.8 * d, h * 0.8 + 3, 1.3); }
+      f.fillStyle = C.s400; for (let i = 0; i < 40; i++) { const t = (i + r()) / 40, h = 4 * t * (1 - t) * R.h * 0.34 + 3; cut(f, x - 6 + t * (w + 12), base - d * h, -d * Math.PI / 2 + (t - 0.5) * 1.3 * d, 11 + r() * 10, 1.3); }
+      for (let i = 0; i < n; i++) { const k = x + w * i / n, tw = w / n, L = T2 * (0.86 + 0.2 * Math.sin((i + 0.5) / n * Math.PI));
+        f.fillStyle = C.s100; f.beginPath(); f.moveTo(k + 1, base); f.lineTo(k + tw - 1, base); f.lineTo(k + tw * 0.52, base + d * L); f.fill();
+        f.fillStyle = C.s400; f.beginPath(); f.moveTo(k + tw * 0.68, base); f.lineTo(k + tw - 1, base); f.lineTo(k + tw * 0.52, base + d * L); f.fill(); }
+    }
+  }
+
+  function spray(x, y, n, col, s = 7) { for (let i = 0; i < n; i++) bits.push({ x, y, vx: (Math.random() - 0.5) * 620, vy: -Math.random() * 620 - 80, a: Math.random() * 6, va: (Math.random() - 0.5) * 16, s: s * (0.5 + Math.random()), c: col, t: 0 }); }
+
+  return {
+    st,
+    place(w, h, d, stage, most = 135) {
+      W = w; H = h; D = d; box = stage; for (const c of [back, front]) { c.width = Math.round(W * D); c.height = Math.round(H * D); }
+      er = Math.max(34, Math.min(box.w * 0.185, box.h * 0.2, most)); cx = box.x + box.w / 2; cy = box.y + box.h * 0.37; carve();
+    },
+    become(l) { const again = l.seed !== look.seed || l.floor !== look.floor; look = { ...look, ...l }; if (again && W) carve(); },
+    // Its guess, revealed. rect is the door it struck.
+    strike(side, rect, caught, calm) {
+      st.lean = null; st.gazeHold = 0.42; st.tx = side === 0 ? -0.8 : side === 1 ? 0.8 : 0; st.ty = side === 2 ? 0.9 : 0.55;
+      if (!calm) slams.push({ side, rect, t: 0 }); if (caught) { claws.push({ x: rect.x + rect.w / 2, y: rect.y, w: rect.w, h: rect.h, t: calm ? 0.1 : -0.05 }); if (!calm) spray(rect.x + rect.w / 2, rect.y + rect.h / 2, 12, C.r400); st.snap = 0.2; }
+    },
+    betray(p, calm) { st.hurt = 0.25 + (p - 0.5) * 0.7; if (p >= 0.85 && !calm) st.cut = 0.07 + (p - 0.85) * 0.5; },
+    tooth(calm) { look.teethOut++; if (!calm) bits.push({ tooth: 1, x: cx + (Math.random() - 0.5) * er, y: cy + er * 1.6, vx: (Math.random() - 0.5) * 420, vy: -520, a: 0, va: 14, s: 13, t: 0 }); },
+    spray, frame, center: () => ({ x: cx, y: cy, r: er }), art: () => back
+  };
+}
+// ---- end beast ----
+// ---- src/it-knows-you/sound.js ----
+// Every sound is made here, live. No files.
+function createSound() {
+  let ac = null, out = null, noise = null, low = null, lowGain = null, filt = null, on = true, beatAt = 0, p = 0.5, alive = false;
+  function start() {
+    if (ac) { if (ac.state === 'suspended') ac.resume(); return; }
+    const AC = window.AudioContext || window.webkitAudioContext; if (!AC) return;
+    ac = new AC(); const comp = ac.createDynamicsCompressor(); out = ac.createGain(); out.gain.value = on ? 0.75 : 0; out.connect(comp); comp.connect(ac.destination);
+    noise = ac.createBuffer(1, ac.sampleRate, ac.sampleRate); const d = noise.getChannelData(0); for (let i = 0; i < d.length; i++) d[i] = Math.random() * 2 - 1;
+    // The room tone: two saws, slightly out of tune, that open up as it gets sure.
+    lowGain = ac.createGain(); lowGain.gain.value = 0; filt = ac.createBiquadFilter(); filt.type = 'lowpass'; filt.frequency.value = 90; filt.Q.value = 6; low = [41.2, 41.7, 61.9].map(f => { const o = ac.createOscillator(); o.type = 'sawtooth'; o.frequency.value = f; o.connect(filt); o.start(); return o; });
+    filt.connect(lowGain); lowGain.connect(out);
+  }
+  const T = () => ac.currentTime;
+  function tone(type, f0, f1, len, vol, at = 0) { const o = ac.createOscillator(), a = ac.createGain(), t = T() + at; o.type = type; o.frequency.setValueAtTime(f0, t); o.frequency.exponentialRampToValueAtTime(Math.max(1, f1), t + len); a.gain.setValueAtTime(0.0001, t); a.gain.exponentialRampToValueAtTime(vol, t + 0.006); a.gain.exponentialRampToValueAtTime(0.0001, t + len); o.connect(a); a.connect(out); o.start(t); o.stop(t + len + 0.02); }
+  function hiss(f, q, len, vol, at = 0, type = 'bandpass', f1 = f) { const s = ac.createBufferSource(), b = ac.createBiquadFilter(), a = ac.createGain(), t = T() + at; s.buffer = noise; s.loop = true; b.type = type; b.Q.value = q; b.frequency.setValueAtTime(f, t); b.frequency.exponentialRampToValueAtTime(f1, t + len); a.gain.setValueAtTime(vol, t); a.gain.exponentialRampToValueAtTime(0.0001, t + len); s.connect(b); b.connect(a); a.connect(out); s.start(t, Math.random() * 0.5); s.stop(t + len + 0.02); }
+  const SC = [0, 3, 5, 7, 10], note = n => 196 * Math.pow(2, (SC[n % 5] + 12 * Math.floor(n / 5)) / 12);
+  const go = fn => (...a) => { if (ac && on) try { fn(...a); } catch { /* a sound is never worth a crash */ } };
+  return {
+    start,
+    set(v) { on = v; if (out) out.gain.setTargetAtTime(v ? 0.75 : 0, T(), 0.02); }, get on() { return on; },
+    mood(np, live) { p = np; alive = live; if (!ac) return; lowGain.gain.setTargetAtTime(live ? 0.05 + (p - 0.5) * 0.16 : 0.03, T(), 0.25); filt.frequency.setTargetAtTime(90 + Math.pow(Math.max(0, p - 0.5) * 2, 2) * 560, T(), 0.2); },
+    tick: go(() => { const t = T(); if (!alive || t < beatAt) return; beatAt = t + 60 / (52 + Math.max(0, p - 0.5) * 190); const v = 0.22 + (p - 0.5) * 0.5; tone('sine', 72, 38, 0.16, v); tone('sine', 62, 34, 0.18, v * 0.7, 0.17); }),
+    hush() { if (ac && ac.state === 'running') ac.suspend(); }, wake() { if (ac && ac.state === 'suspended') ac.resume(); },
+    slam: go(() => { tone('sine', 120, 34, 0.22, 0.5); hiss(500, 0.7, 0.09, 0.28); }),
+    bite: go(() => { hiss(1700, 1.2, 0.07, 0.5); hiss(760, 2, 0.16, 0.45, 0.03); tone('sawtooth', 110, 42, 0.26, 0.3); }),
+    slip: go((streak, sure) => { const n = Math.min(14, streak); for (let i = 0; i < 2 + Math.round(sure * 3); i++) tone('triangle', note(n + i), note(n + i) * 1.003, 0.24, 0.2, i * 0.045); hiss(2600, 0.8, 0.14, 0.12, 0, 'bandpass', 700); }),
+    betray: go(sure => { const v = Math.min(1, (sure - 0.7) * 3.4); tone('sine', 190, 24, 0.95, 0.85 * v); hiss(5200, 0.5, 0.5, 0.5 * v, 0, 'lowpass', 180); for (const [i, n] of [0, 7, 12, 19, 24].entries()) tone('square', 98 * Math.pow(2, n / 12), 98 * Math.pow(2, n / 12), 0.6, 0.05 * v, 0.05 + i * 0.03); tone('sawtooth', 330, 60, 0.75, 0.16 * v, 0.09); }),
+    tooth: go(() => { tone('triangle', 2300, 1700, 0.06, 0.35, 0.12); tone('triangle', 3100, 2500, 0.05, 0.25, 0.24); tone('triangle', 2700, 2300, 0.04, 0.15, 0.32); }),
+    clear: go(over => { [0, 7, 12, 15, 19].slice(0, 3 + Math.min(2, over)).forEach((n, i) => tone('triangle', 147 * Math.pow(2, n / 12), 147 * Math.pow(2, n / 12), 0.8, 0.2, 0.18 + i * 0.07)); tone('sine', 73, 73, 1, 0.35, 0.18); }),
+    pick: go(() => { hiss(900, 3, 0.06, 0.4); tone('square', 147, 73, 0.12, 0.13); }),
+    wipe: go(() => { hiss(300, 0.6, 0.7, 0.35, 0, 'bandpass', 5000); tone('sine', 880, 110, 0.7, 0.16); }),
+    heart: go(() => { [0, 0.24, 0.42].forEach((d, i) => tone('sine', 90, 40, 0.24, 0.5 + i * 0.15, d)); }),
+    die: go(() => { tone('sawtooth', 170, 22, 2.2, 0.5); tone('sawtooth', 163, 20, 2.3, 0.4, 0.04); hiss(900, 0.6, 1.8, 0.45, 0, 'lowpass', 60); })
+  };
+}
+// ---- end sound ----
+const $=id=>document.getElementById(id),app=$('app'),css=getComputedStyle(document.documentElement),v=n=>css.getPropertyValue('--ad-color-'+n).trim();
+const C={white:v('white'),s100:v('slate-100'),s300:v('slate-300'),s400:v('slate-400'),s500:v('slate-500'),s600:v('slate-600'),s700:v('slate-700'),s800:v('slate-800'),s850:v('slate-850'),s925:v('slate-925'),s950:v('slate-950'),d950:v('slate-950'),r100:v('signal-100'),r400:v('signal-400'),r600:v('signal-600'),r800:v('signal-800'),r950:v('signal-950')};
+const E=createEngine(hash),B=createBeast($('back'),$('front'),C,rng),A=createSound(),saver=createSaver();
+const SIDE=['Left','Right','Through'],KIND={c:'common',u:'uncommon',r:'rare'},KEY='it-knows-you:v1';
+const esc=s=>String(s).replace(/[&<>"']/g,c=>'&#'+c.charCodeAt(0)+';'),pick=a=>a[Math.floor(Math.random()*a.length)],pct=x=>Math.round(x*100)+'%',plural=(n,w,ws=w+'s')=>`${n.toLocaleString('en-US')} ${n===1?w:ws}`;
+const still=matchMedia('(prefers-reduced-motion:reduce)');
+let meta=E.newMeta(),S=null,opts={sound:true,calm:false},veil='title',busy=0,shownP=.5,breath=0,sinceHabit=0,toldHabits=new Set(),at=0,cloud=null,cloudDoc=null,writing=false,dirty=false,timers=[],lastRun=null,shake=0;
+const calm=()=>opts.calm||still.matches;
+const later=(ms,fn)=>timers.push(setTimeout(fn,ms));
+
+// ---- saving: this browser at once, and the player's own cloud document when there is one ----
+const pack=()=>({v:1,at,meta,run:S&&S.phase!=='dead'?S:null,opts});
+function unpack(d){if(!d||d.v!==1||!d.meta)return false;meta={...E.newMeta(),...d.meta};S=d.run&&d.run.v===1?d.run:null;opts={...opts,...d.opts};at=d.at||0;A.set(opts.sound);return true}
+function save(up){at=Date.now();try{localStorage.setItem(KEY,JSON.stringify(pack()))}catch{}if(up)push()}
+let saveSoon=0;const saveLater=()=>{clearTimeout(saveSoon);saveSoon=setTimeout(()=>save(),700)};
+async function push(){if(!cloudDoc)return;if(writing){dirty=true;return}writing=true;try{await cloudDoc.set({at,json:JSON.stringify(pack())})}catch{}writing=false;if(dirty){dirty=false;push()}}
+async function connect(){
+  if(!window.claude||!window.claude.use)return;
+  try{const [db,user]=await Promise.all([claude.use('db'),claude.use('user')]);if(!db||!user)return;const id=await user.id();if(!id)return;
+    const doc=db.collection('data/users/'+id).doc('save'),snap=await doc.get();if(snap.metadata&&snap.metadata.fromCache)return;
+    cloudDoc=doc;if(snap.exists){try{cloud=JSON.parse(snap.data().json)}catch{cloud=null}}
+    if(cloud&&cloud.at>at&&veil==='title'){unpack(cloud);cloud=null;title()}else if(at)push();
+  }catch{}
+}
+
+// ---- layout ----
+let size='',sharp=2,slow=0;
+function layout(force){const a=app.getBoundingClientRect(),s=$('stage').getBoundingClientRect(),key=[a.width,a.height,s.top,s.height].map(Math.round).join();if(!a.width||key===size&&!force)return;size=key;B.place(a.width,a.height,Math.min(sharp,devicePixelRatio||1),{x:s.left-a.left,y:s.top-a.top,w:s.width,h:s.height})}
+const doorRect=m=>{const a=app.getBoundingClientRect(),d=document.querySelector(`#doors [data-m="${m}"]`).getBoundingClientRect();return{x:d.left-a.left,y:d.top-a.top,w:d.width,h:d.height}};
+
+// ---- what it says ----
+const SAY={caught:['I knew.','There you are.','Of course.','{G}. Of course.','I have seen this one.','{G}. I was already there.','Closer.'],caughtSure:['You let me have that one.','Yes. Stay like that.','You did what I said you would.','Good. Again.'],slip:['Hm.','Not {G}?','I was only guessing.','Lucky.','Do that again.'],slipSure:['NO.','That was not you.','I was sure.','Liar.','You don\'t do that.','Who taught you that?'],slow:['Too slow.','You were thinking. I heard it.']};
+const HAB={bitten:['When I bite, you switch.','When I bite, you go the same way again.'],slipped:['When you get away, you switch.','When you get away, you try the same way again.'],twice:['Two the same way, then you turn.','Two the same way, then a third.'],sure:['When I am sure, you turn on me.','When I am sure, you do as I say.'],left:['You like left.','You don\'t like left.']};
+const HABT={bitten:['After a bite, you switched','After a bite, you went the same way again'],slipped:['After getting away, you switched','After getting away, you went the same way again'],twice:['After two the same way, you turned','After two the same way, you made it three'],sure:['When it was 80% sure or more, you betrayed it','When it was 80% sure or more, you did what it expected'],left:['You went left','You kept off the left']};
+const habitLine=h=>`${HAB[h.k][h.yes?0:1]} ${h.c} of ${h.n} times.`;
+function say(t,hint){$('say').textContent=t;$('say').className=hint?'hint':''}
+function speak(ev){
+  const first=meta.runs===0&&S.floor===1;
+  if(first){const n=S.moves.length;
+    if(n===1)return say(ev.caught?'It guessed right, so it bit you. That costs blood.':'It guessed wrong, so you got paid.',1);
+    if(S.p>=.8)return say(`It's ${pct(S.p)} sure now. Betray it: go the other way.`,1);
+    if(ev.caught)return say('Good. Keep going the same way. Let it get sure.',1);
+    return say(ev.p>=.75?'That\'s the game. Now do it again, but not the same way.':'Small pay, because it was only guessing. Go one way a few times and let it get sure.',1)}
+  if(++sinceHabit>=7&&S.moves.length>14){const h=E.tellHabits(E.habits(S.moves.slice(-60))).find(h=>!toldHabits.has(h.k+h.yes));if(h){sinceHabit=0;toldHabits.add(h.k+h.yes);return say(habitLine(h))}}
+  if(ev.heart)return say('You had another one?');
+  const set=ev.slow?SAY.slow:ev.caught?(ev.p>=.8?SAY.caughtSure:SAY.caught):(ev.p>=.8?SAY.slipSure:SAY.slip);
+  say(pick(set).replace('{G}',set===SAY.slip?SIDE[ev.g].toLowerCase():SIDE[ev.g]));
+}
+
+// ---- drawing the numbers ----
+const WORD=p=>p<.6?'It is guessing':p<.72?'It has an idea':p<.85?'It is fairly sure':p<.93?'It is sure':'It is certain';
+function hud(){
+  $('fl').textContent='Floor '+S.floor;$('score').textContent=`${short(S.score)} of ${short(S.target)}`;$('sbar').style.transform=`scaleX(${Math.min(1,S.score/S.target)})`;
+  $('blood').textContent=`${Math.max(0,S.blood)} of ${S.max} blood`;$('bbar').style.transform=`scaleX(${Math.max(0,S.blood)/S.max})`;
+}
+function reading(){
+  const shut=S.omens.includes('shut'),need=S.target-S.score;shownP=S.p;B.st.p=S.p;B.st.hidden=shut;B.st.lean=S.lean&&!shut?S.g:null;
+  $('sure').textContent=shut?'?':pct(S.p);$('word').textContent=shut?'Its eyes are shut':S.lean?'Its eye is leaning':WORD(S.p);$('pbar').style.transform=`scaleX(${shut?0:S.p})`;$('read').classList.toggle('hot',!shut&&S.p>=.85);
+  document.querySelector('[data-m="2"]').hidden=S.K<3;
+  for(const b of document.querySelectorAll('#doors button')){const m=+b.dataset.m;if(m>=S.K)continue;const q=E.price(S,m).pay,win=!shut&&q>=need;b.classList.toggle('win',win);const e=b.querySelector('.pay');const w=S.K>2?'':'pays ';e.textContent=shut?w+'?':q?w+short(q):w+(w?'nothing':'0');e.style.fontSize=shut?'':Math.min(S.K>2?22:28,16+Math.max(0,Math.log2(1+q/S.target*8))*3.4)+'px';b.querySelector('small').textContent=win?(S.K>2?'clears it':'clears the floor'):''}
+  $('wipe').hidden=S.wipes<1;if(S.wipes)$('wipe').textContent=S.wipes>1?`Amnesia (${S.wipes})`:'Amnesia';
+  $('omen').textContent=S.omens.map(o=>{const x=OMENS.find(y=>y.id===o);return `${x.name}. ${x.text}`}).join(' ');
+  A.mood(shut?.6:S.p,true);breath=3;
+}
+function owned(){$('owned').innerHTML=S.order.filter(i=>S.up[i]).map(i=>`<span data-n="${esc(E.byId[i].name)}">${esc(E.byId[i].name)}${S.up[i]>1?' x'+S.up[i]:''}</span>`).join('')}
+function pop(m,ev){const r=doorRect(m),e=document.createElement('div'),k=ev.pay/S.target;e.className='pop'+(ev.p>=.85?' big':'');e.textContent='+'+short(ev.pay)+(ev.times>1?` (x${ev.times})`:'');e.style.setProperty('--z',Math.round(Math.min(innerWidth*.15,22+Math.log2(1+k*12)*9))+'px');const half=Math.min(innerWidth/2,120);e.style.left=Math.min(app.clientWidth-half,Math.max(half,r.x+r.w/2))+'px';e.style.top=r.y-6+'px';$('pops').append(e);setTimeout(()=>e.remove(),1000)}
+const buzz=ms=>{try{navigator.vibrate&&navigator.vibrate(ms)}catch{}};
+
+// ---- one step ----
+function go(m){
+  if(!S||veil||S.phase!=='play'||performance.now()<busy||m>=S.K)return;
+  A.start();const ev=E.step(S,m),r=doorRect(ev.slow?0:ev.g),quiet=calm();
+  if(!ev.slow)B.strike(ev.g,r,ev.caught,quiet);else B.st.snap=.25;
+  const big=!ev.caught&&ev.p>=.85;
+  if(ev.caught){A.slam();A.bite();shake=quiet?0:.16;buzz(28)}
+  else{A.slam();A.slip(ev.streak,ev.p);B.betray(ev.p,quiet);if(ev.p>=.72)A.betray(ev.p);if(big){shake=quiet?0:.4;buzz([20,30,60])}else buzz(8);pop(m,ev);const c=doorRect(m);if(!quiet&&ev.p>=.7)B.spray(c.x+c.w/2,c.y,Math.round((ev.p-.6)*50),C.s100,6)}
+  if(ev.tooth){B.tooth(quiet);A.tooth()}
+  if(ev.heart){A.heart()}
+  hud();
+  const names=ev.parts.map(([n,x])=>x?`${n} x${x>=10?Math.round(x):+x.toFixed(2)}`:n);if(ev.step)names.push('A 4th step the same way. 1 blood.');if(ev.heal)names.push('Healed '+ev.heal);if(ev.tooth)names.push('Tooth out');$('parts').textContent=names.join(' · ');
+  for(const s of document.querySelectorAll('#owned span'))s.classList.toggle('fire',!ev.caught&&ev.parts.some(q=>q[0]===s.dataset.n));
+  $('live').textContent=ev.caught?`Bitten. ${S.blood} blood left.`:`Slipped it for ${short(ev.pay)}. ${short(S.score)} of ${short(S.target)}.`;
+  busy=performance.now()+(big?430:210);
+  if(ev.clear){busy=Infinity;A.clear(ev.over);A.mood(.5,false);say(pick(['Go on, then.','Deeper is better for me.','I will know you by the next one.']));later(big?1250:900,()=>draft(ev))}
+  else if(ev.dead){busy=Infinity;B.st.dead=1;A.mood(.5,false);A.die();buzz([60,40,160]);say(pick(['There. That is all of you.','I know the rest.','Come back. I am not finished learning.']));later(1700,end)}
+  else{speak(ev);later(big?330:150,()=>{if(S.phase==='play')reading()})}
+  saveLater();
+}
+
+// ---- sheets ----
+function open(kind,html,gap){timers.forEach(clearTimeout);timers=[];veil=kind;$('veil').hidden=false;$('veil').style.setProperty('--gap',gap);$('sheet').innerHTML=html;$('veil').scrollTop=0;$('veil').dataset.t=performance.now();app.dataset.veil=kind}
+function close(){veil='';app.dataset.veil='';$('veil').hidden=true;busy=performance.now()+120}
+const settled=()=>performance.now()-$('veil').dataset.t>280;
+const nextFloor=()=>{const f=S.floor+1,o=E.omensFor(S.seed,f),l=LESSONS[f]||(f%2?`It now looks back ${Math.min(9,Math.ceil(f/2))} moves.`:'');return `<p class="next"><b>Floor ${f} needs ${short(E.target(f))}.</b> ${o.map(i=>{const x=OMENS.find(y=>y.id===i);return `<em>${esc(x.name)}.</em> ${esc(x.text)}`}).join(' ')} ${esc(l)}</p>`};
+function draft(ev){
+  const bits=[];if(ev){if(ev.over)bits.push(`You beat it ${plural(2**ev.over,'time')} over.`);bits.push(ev.healed?`You healed ${ev.healed}.`:'Your blood was already full.');bits.push(`You earned ${plural(ev.earned,'tooth','teeth')}.`)}
+  open('draft',`<h2>Floor ${S.floor} cleared</h2><p class="fine">${bits.join(' ')} ${S.blood} of ${S.max} blood.</p><div class="picks">${S.offer.map((id,i)=>{const u=E.byId[id];return `<button type="button" class="${u.kind}" data-take="${id}"><b>${esc(u.name)}</b><small>${KIND[u.kind]}${S.up[id]?`, you have ${S.up[id]}`:''}</small><span>${esc(u.text)}</span></button>`}).join('')}</div><div class="two"><button type="button" data-do="redraw"${S.redraws?'':' disabled'}>Redraw (${S.redraws} left)</button><button type="button" data-do="rest"${S.blood<S.max?'':' disabled'}>Heal ${TUNE.rest} instead</button></div>${nextFloor()}<div style="height:16px"></div>`,'20vh');
+  save(ev);
+}
+const altar=()=>`<h3>Spend teeth</h3><p class="fine">You have ${plural(meta.teeth,'tooth','teeth')}. These last for every run. Knock teeth out by betraying it at 90% or more, and by clearing floors.</p>${ALTAR.map(a=>{const c=E.altarCost(meta,a.id),n=meta.altar[a.id]||0;return `<div class="row"><p><b>${esc(a.name)}${n?', level '+n:''}</b>${esc(a.text)}</p><button type="button" data-buy="${a.id}"${c===null||c>meta.teeth?' disabled':''}>${c===null?'Full':plural(c,'tooth','teeth')}</button></div>`}).join('')}`;
+const habitBars=(t,min)=>{const h=E.tellHabits(t,min).slice(0,4);return h.length?h.map(x=>`<div class="habit"><p><span>${esc(HABT[x.k][x.yes?0:1])}</span><b>${x.c} of ${x.n}</b></p><div><i style="transform:scaleX(${x.rate})"></i><u style="left:${x.chance*100}%"></u></div></div>`).join('')+'<p class="fine">The white mark is what pure chance would do.</p>':'<p class="lead">Nothing it could swear to. No habit stood out from chance.</p>'};
+function endHTML(){
+  const R=lastRun,n=Math.max(1,R.moves),hit=R.hits/n,ch=R.chance/n,knew=hit-ch>=.04;
+  return `<h2>${knew?'It knew you.':'It never quite knew you.'}</h2><dl><div><dt>Floor reached</dt><dd>${R.floor}<small>${R.best?'Your deepest yet':'Your best is '+meta.best}</small></dd></div><div><dt>It guessed right</dt><dd>${pct(hit)}<small>Chance would be ${pct(ch)}</small></dd></div><div><dt>Biggest slip</dt><dd>${short(R.big)}<small>${R.big?`It was ${pct(R.bigP)} sure`:'You never got away'}</small></dd></div><div><dt>Teeth</dt><dd>+${R.earned}<small>${plural(meta.teeth,'tooth','teeth')} to spend</small></dd></div></dl><h3>What it learned about you</h3>${habitBars(R.hab,6)}${altar()}<p id="msg" role="status"></p><div class="foot"><div class="two"><button type="button" class="go" data-do="new">Go again</button><button type="button" data-do="photo">Save its portrait</button></div></div>`;
+}
+function end(){
+  if(cloud&&cloud.meta&&cloud.meta.runs>meta.runs){meta={...E.newMeta(),...cloud.meta};cloud=null}
+  const was=meta.best;lastRun={floor:S.floor,best:S.floor>was,moves:S.moves.length,hits:S.hits,chance:S.chance,big:S.big,bigP:S.bigP,earned:S.earned,hab:E.habits(S.moves),seed:S.seed,teethOut:S.teeth};
+  meta=E.endRun(meta,S);S=null;save(true);open('end',endHTML(),'34vh');
+}
+function title(){
+  const h=E.tellHabits(meta.hab,20)[0];
+  open('title',`<h1>It Knows You</h1><p class="lead">Before every step it guesses which way you'll go. If it's right, it bites. If it's wrong, you get paid, and the surer it was, the more you get.</p>${h?`<p class="voice">"${esc(habitLine(h))} I remember."</p>`:''}<div class="two" style="margin-top:18px!important">${S?`<button type="button" class="go" data-do="resume">Continue on floor ${S.floor}</button><button type="button" data-do="new">Start over</button>`:'<button type="button" class="go" data-do="new">Go down</button>'}</div>${meta.runs?`<p class="fine" style="margin-top:12px!important">Best: floor ${meta.best}. Biggest slip: ${short(meta.big)}. ${plural(meta.runs,'run')} so far.</p>${altar()}`:'<p class="fine" style="margin-top:12px!important">Tap a side, swipe, or use the arrow keys. Sound helps.</p>'}<div style="height:20px"></div>`,meta.runs?'46vh':'52vh');
+}
+function menu(){
+  if(!S||veil)return;save();A.mood(.5,false);
+  open('menu',`<h2>Floor ${S.floor}</h2><div class="two"><button type="button" class="go" data-do="back">Keep going</button><button type="button" data-do="sound">Sound: ${opts.sound?'on':'off'}</button><button type="button" data-do="calm">Shaking and flashes: ${calm()?'off':'on'}</button><claude-share></claude-share></div><h3>Your upgrades</h3>${S.order.filter(i=>S.up[i]).map(i=>`<div class="row"><p><b>${esc(E.byId[i].name)}${S.up[i]>1?' x'+S.up[i]:''}</b>${esc(E.byId[i].text)}</p></div>`).join('')||'<p class="fine">None yet. You choose one after every floor.</p>'}<h3>How it works</h3><p class="lead">Its guess is locked before you move, and it only uses the moves you have made. Going along with it costs 1 blood, but it gets surer, and a surer guess pays far more when you break it. Deeper floors let it notice more: how often you repeat, what you do after a bite, and when you tend to betray it.</p><h3>Leave</h3><div class="two"><button type="button" data-do="quit">End this run</button><button type="button" data-do="forget">Make it forget me</button></div><p id="msg" class="fine" role="status"></p><div style="height:20px"></div>`,'8vh');
+}
+function begin(fresh){
+  A.start();A.set(opts.sound);if(fresh||!S){S=E.newRun(meta,Math.floor(Math.random()*2147483647));toldHabits=new Set();sinceHabit=0}
+  B.st.dead=0;B.st.lid=.3;B.become({seed:S.seed,floor:S.floor,teethOut:S.teeth});$('parts').textContent='';hud();owned();
+  if(S.phase==='draft'){draft();return}
+  close();reading();layout();
+  if(!S.moves.length)say(meta.runs?(S.knew?'You again. I kept some of you.':'Who are you?'):'It has already guessed which way you\'ll go. Pick a side.',!meta.runs);else say('Where were we.');
+  save();
+}
+function enter(){A.pick();B.become({floor:S.floor,teethOut:S.teeth});hud();owned();close();reading();$('parts').textContent='';say(LESSONS[S.floor]&&S.floor<9?({2:'I see when you switch.',3:'I am counting your steps.',4:'You turn on me when I look sure. I noticed.',5:'I am remembering more.',6:'I watch what you do when it hurts.',7:'I remember how you got away.',8:'I can see which side pays you.'})[S.floor]:pick(['Deeper.','You smell the same.','Again, then.']));save(true)}
+
+// ---- its portrait, to keep ----
+async function portrait(){
+  const R=lastRun,c=document.createElement('canvas'),k=document.createElement('canvas'),x=document.createElement('canvas'),P=createBeast(k,document.createElement('canvas'),C,rng);
+  c.width=1080;c.height=1350;P.become({seed:R.seed,floor:R.floor,teethOut:R.teethOut});P.place(1080,1000,1,{x:0,y:0,w:1080,h:1000},196);P.st.p=.95;P.st.nextBlink=99;P.st.nextLook=99;for(let i=0;i<40;i++)P.frame(0,.05,true);
+  try{await document.fonts.load('700 100px Montserrat');await document.fonts.load('italic 600 40px "Source Serif 4"')}catch{}
+  const g=c.getContext('2d');g.fillStyle=C.s950;g.fillRect(0,0,1080,1350);g.drawImage(k,0,0);g.fillStyle=C.s950;g.fillRect(0,930,1080,420);g.fillStyle=C.s500;g.fillRect(0,930,1080,3);
+  g.fillStyle=C.s100;g.font='700 92px Montserrat,Arial,sans-serif';g.fillText('It Knows You',64,1040);g.font='600 36px "Open Sans",Arial,sans-serif';g.fillStyle=C.s300;g.fillText(`Floor ${R.floor}. Biggest slip ${short(R.big)}, when it was ${pct(R.bigP)} sure.`,64,1106,950);
+  const h=E.tellHabits(R.hab)[0];g.font='italic 600 42px "Source Serif 4",Georgia,serif';g.fillStyle=C.r400;const line=`"${h?habitLine(h):'I could not learn you. Come back.'}"`;let l='',y=1190;for(const w of line.split(' ')){if(g.measureText(l+w).width>940){g.fillText(l,64,y);l='';y+=54}l+=w+' '}g.fillText(l,64,y);
+  return new Promise(r=>c.toBlob(r,'image/png'));
+}
+
+// ---- input ----
+let armed='';
+$('veil').addEventListener('click',async e=>{
+  const b=e.target.closest('button');if(!b||b.disabled||!settled())return;const d=b.dataset;
+  if(d.take){if(E.take(S,d.take))enter();return}
+  if(d.buy){const m=E.buy(meta,d.buy);if(m){meta=m;A.start();A.pick();save(true);const y=$('veil').scrollTop;if(veil==='end')$('sheet').innerHTML=endHTML();else title();$('veil').scrollTop=y}return}
+  switch(d.do){
+    case'new':begin(true);break;case'resume':begin(false);break;
+    case'redraw':if(E.redraw(S)){A.pick();draft()}break;
+    case'rest':E.rest(S);enter();break;
+    case'back':close();reading();break;
+    case'sound':opts.sound=!opts.sound;A.set(opts.sound);b.textContent='Sound: '+(opts.sound?'on':'off');save();break;
+    case'calm':if(still.matches){$('msg').textContent='Your device asks for less motion, so these stay off.';break}opts.calm=!opts.calm;b.textContent='Shaking and flashes: '+(opts.calm?'off':'on');save();break;
+    case'quit':S.phase='dead';end();break;
+    case'forget':if(armed!=='forget'){armed='forget';b.textContent='Tap again to wipe it';$('msg').textContent='It will forget your habits from past runs. Your teeth, upgrades and best floor stay.';setTimeout(()=>{armed='';if(b.isConnected)b.textContent='Make it forget me'},4000)}else{armed='';meta=E.forget(meta);for(const k in S.T)delete S.T[k];S.L={};S.from=S.moves.length;E.think(S);save(true);b.textContent='Forgotten';$('msg').textContent='Done. It does not know you any more.'}break;
+    case'photo':b.disabled=true;$('msg').textContent='Drawing it.';try{$('msg').textContent=await saver.save(`it-knows-you-floor-${lastRun.floor}.png`,await portrait())}catch{$('msg').textContent='That did not work. Try again.'}b.disabled=false;break;
+  }
+});
+for(const b of document.querySelectorAll('#doors button')){
+  let sx=0,sy=0,down=false;
+  b.addEventListener('pointerdown',e=>{if(e.button)return;down=true;sx=e.clientX;sy=e.clientY;b.setPointerCapture&&b.setPointerCapture(e.pointerId)});
+  b.addEventListener('pointerup',e=>{if(!down)return;down=false;const x=e.clientX-sx,y=e.clientY-sy;go(Math.abs(x)>36&&Math.abs(x)>Math.abs(y)?(x<0?0:1):y<-36&&S&&S.K>2?2:+b.dataset.m)});
+  b.addEventListener('pointercancel',()=>{down=false});
+  b.addEventListener('click',e=>{if(e.detail===0)go(+b.dataset.m)});
+}
+$('menu').onclick=menu;$('wipe').onclick=()=>{if(!veil&&performance.now()>=busy&&E.wipe(S)){A.wipe();B.st.hurt=.3;say('Who... who are you?');reading();save()}};
+addEventListener('keydown',e=>{
+  if(e.repeat||e.ctrlKey||e.metaKey||e.altKey)return;const k=e.key.toLowerCase();
+  if(veil){if(veil==='draft'&&k>='1'&&k<='4'){const b=document.querySelectorAll('[data-take]')[k-1];b&&b.click()}else if(veil==='menu'&&k==='escape'){close();reading()}else if(k==='enter'&&document.activeElement===document.body){const b=document.querySelector('#sheet .go');b&&b.click()}return}
+  const m={arrowleft:0,a:0,arrowright:1,d:1,arrowup:2,w:2}[k];if(m!==undefined){e.preventDefault();go(m)}else if(k==='escape')menu();else if(k==='q')$('wipe').click();
+});
+document.addEventListener('visibilitychange',()=>{if(document.hidden){save();A.hush()}else A.wake()});addEventListener('pagehide',()=>save());
+
+// ---- the loop ----
+let prev=0;
+function loop(ms){
+  requestAnimationFrame(loop);const dt=Math.min(.05,(ms-prev)/1000||0);prev=ms;
+  if(!veil&&S&&S.phase==='play'){A.tick();if(S.omens.includes('breath')&&performance.now()>=busy){breath-=dt;if(breath<=0)go(-1)}}
+  const br=!veil&&S&&S.omens.includes('breath');$('breath').hidden=!br;if(br)$('breath').style.transform=`scaleX(${Math.max(0,breath/3)})`;
+  if(shake>0){shake-=dt;const a=Math.max(0,shake)*26;app.style.transform=shake>0?`translate(${(Math.random()-.5)*a}px,${(Math.random()-.5)*a}px)`:''}
+  B.frame(ms/1000,dt,calm());
+  // On a phone that cannot keep up, draw a little less sharply.
+  slow=dt>.03?slow+1:Math.max(0,slow-2);if(slow>70&&sharp>1.2&&!document.hidden){sharp=sharp>1.5?1.5:1.2;slow=0;layout(true)}
+}
+const watchSize=new ResizeObserver(()=>layout());
+function start(d){
+  let ok=false;try{ok=unpack(JSON.parse(localStorage.getItem(KEY)))}catch{}
+  if(d&&d.save&&(!ok||d.save.at>=at))unpack(d.save);
+  const s=S||{seed:20261225,floor:4+Math.min(8,meta.best),teeth:0};B.become({seed:s.seed,floor:s.floor,teethOut:s.teeth});B.st.p=.72;
+  hudBlank();title();layout();watchSize.observe(app);watchSize.observe($('stage'));requestAnimationFrame(loop);connect();
+}
+function hudBlank(){if(S)hud();else $('sbar').style.transform='scaleX(0)'}
+const hot=window.claude&&window.claude.hot;if(hot&&hot.snapshot)hot.snapshot(()=>({save:pack()}));
+if(hot&&hot.ready)hot.ready(start);else start(hot&&hot.data);
+if(location.hash==='#test')window.IKY={E,B,A,get S(){return S},get meta(){return meta},go,end};
+}
+</script>
+</body>
+</html>
