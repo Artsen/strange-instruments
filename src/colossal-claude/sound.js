@@ -14,8 +14,8 @@ export function createSound() {
     const AC = window.AudioContext || window.webkitAudioContext; if (!AC) return;
     ac = new AC(); ac.resume();
     const comp = ac.createDynamicsCompressor(); comp.threshold.value = -16; comp.ratio.value = 5;
-    out = gain(on ? 0.9 : 0); comp.connect(out); out.connect(ac.destination);
-    tape = ac.createMediaStreamDestination ? ac.createMediaStreamDestination() : null; if (tape) comp.connect(tape);
+    out = gain(on ? 0.9 : 0); const trim = gain(0.78); comp.connect(trim); trim.connect(out); out.connect(ac.destination);
+    tape = ac.createMediaStreamDestination ? ac.createMediaStreamDestination() : null; if (tape) trim.connect(tape);
     noise = ac.createBuffer(1, ac.sampleRate * 3, ac.sampleRate); const d = noise.getChannelData(0); for (let i = 0; i < d.length; i++) d[i] = Math.random() * 2 - 1;
     // Open water at night: one long, dark tail that loses its top end as it fades.
     const len = Math.floor(ac.sampleRate * 4.2), ir = ac.createBuffer(2, len, ac.sampleRate);

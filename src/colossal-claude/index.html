@@ -245,7 +245,7 @@ function drawPage(cv){
 
 // ---- playing it back, and filming it ----
 let reel=null;
-const mime=()=>['video/mp4;codecs=avc1.42E01F,mp4a.40.2','video/mp4','video/webm;codecs=vp9,opus','video/webm;codecs=vp8,opus','video/webm'].find(m=>window.MediaRecorder&&MediaRecorder.isTypeSupported(m));
+const mime=()=>['video/mp4;codecs=avc1.42E01F,mp4a.40.2','video/mp4;codecs=avc1.640028,mp4a.40.2','video/mp4;codecs=avc1.42E01F,opus','video/mp4','video/webm;codecs=vp9,opus','video/webm;codecs=vp8,opus','video/webm'].find(m=>window.MediaRecorder&&MediaRecorder.isTypeSupported(m));
 function playBack(){
   A.start();const n=tighten(ev);if(!n.end)return;view='replay';app.dataset.view=view;marks=[];seen=0;under=0;blow.on=sing.on=false;clock=0;Object.assign(him,{z:7,rise:0,hump:0,open:0,x:sideOf*.7});sea2.calm();
   const t0=A.now()+.7;queue=n.list.map(e=>({...e,t:e.t+t0}));$('cinema').hidden=false;reel={t0,end:t0+n.end+3.2,parts:[],rec:null,type:''};
