@@ -16,6 +16,7 @@ Small, strange browser instruments by John and Claude.
 | --- | --- |
 | [Blurry Sighting](site/instruments/blurry-sighting/) | Fakes grainy creature evidence. Mix 12 drawn settings with 12 creatures (drag, resize, flip), or use your own photo, then shoot it as a trail cam, flip phone, disposable, night vision or VHS. |
 | [It Knows You](site/instruments/it-knows-you/) | A one-thumb horror game. A creature guesses whether you will go left or right, and you are paid for proving it wrong: the surer it was, the more you get. Endless floors, 28 stacking upgrades, and a report of the habits it really found in your moves. Progress is kept in the browser; the copy that runs inside Claude also keeps one in the player's own Claude account. |
+| [Colossal Claude](site/instruments/colossal-claude/) | A foghorn duet with the Columbia River's sea serpent. Nine pipes, one thumb. He learns your calls, changes them and sings them back, and comes closer when you answer him well. Remembers your calls between nights. Saves the duet as a video and the night as a log page. |
 
 ## Layout
 
