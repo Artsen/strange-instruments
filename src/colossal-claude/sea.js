@@ -51,7 +51,7 @@ export function createSea(canvas, C, hash) {
   // m: { x, z, rise, hump, open, lift, look, sway }
   function draw(m) {
     bctx.clearRect(0, 0, cols, rows); if (m.rise < 0.01 && m.hump < 0.01) return;
-    const p = spot(m.x, m.z), u = p.u, f = m.look, c = bctx, ax = 1.5; // a character is taller than it is wide
+    const p = spot(m.x, m.z), u = p.u, f = (m.look < 0 ? -1 : 1) * Math.max(0.2, Math.abs(m.look)), c = bctx, ax = 1.5; // a character is taller than it is wide
     c.save(); c.beginPath(); c.rect(0, 0, cols, Math.max(0, p.y + 0.6)); c.clip(); c.translate(p.x, p.y); c.scale(ax, 1); c.lineCap = 'round'; c.lineJoin = 'round';
     const hide = (l, a = 1) => `rgba(${Math.round(255 * l)},0,0,${a})`;
     // Humps trail away behind him.

@@ -213,7 +213,7 @@ function swim(dt){
   const up=poster?.95:down||c<.5?0:c<.74?(sing.on?.72:.42):c<1?(sing.on?1:.86):1;
   pull('rise',up,down?5:1.3,dt);pull('hump',poster?.9:down?0:c<.14?0:c<.3?(sing.on?.4:0):.9,down?5:1.1,dt);
   pull('open',sing.on?wide(sing.d)*.95:0,sing.on?9:5,dt);pull('lift',sing.on?clamp(sing.d/8,0,1.3):0,4,dt);pull('sway',Math.sin(clock*.7)+(sing.on?Math.sin(clock*2.1)*.6:0),3,dt);
-  if(him.rise<.1||c<.6)him.look=him.x>0?-1:1;
+  pull('look',poster||c>=.55?-sideOf:him.x>0?-1:1,2.2,dt);
 }
 const lamp=()=>{if(still.matches)return 1;const q=clock%10,e=(a,b)=>{const x=clamp((q-a)/(b-a),0,1);return x*x*(3-2*x)};return 1-.74*(e(7.4,8)-e(9.4,10))};
 const scene=()=>({lamp:lamp(),drift:still.matches?0:clock*.25,him,vis:clamp(1.18-(him.z-1.4)*.165,.12,1),horn:{on:blow.on,f:blow.d/8,p:blow.p},sing:{on:sing.on,f:clamp(sing.d/8,0,1.3)}});
