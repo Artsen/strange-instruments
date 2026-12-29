@@ -1,0 +1,312 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Colossal Claude</title>
+<meta name="claude:search" content="Colossal Claude is a playable foghorn duet with a sea serpent. You work the horn on a lightship at night with nine pipes; something in the fog learns your calls, changes them and sings them back, and comes closer when you answer it well. Dark ASCII-art sea with live ripples and a horse-headed monster. A call-and-response music toy that can record the duet as a video.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Montserrat:wght@600;700&family=Open+Sans:wght@400;600&display=swap" rel="stylesheet">
+<style>
+/* Artsen Design System, Slate theme. Exact token values; only the ones used here.
+   One night palette in every viewer theme, because this happens in the dark.
+   Amber is always the horn. Teal is always him. */
+:root{color-scheme:dark;
+--ad-color-white:#FFFFFF;--ad-color-slate-100:#E6E8EC;--ad-color-slate-300:#B7BECA;--ad-color-slate-400:#9AA3B2;--ad-color-slate-500:#778394;--ad-color-slate-600:#566170;--ad-color-slate-700:#343B47;--ad-color-slate-800:#222833;--ad-color-slate-850:#151923;--ad-color-slate-900:#11131A;--ad-color-slate-925:#0F1115;--ad-color-slate-950:#080A12;
+--ad-color-amber-100:#F7EACB;--ad-color-amber-400:#E9BF6D;--ad-color-amber-700:#79520D;--ad-color-amber-950:#3D3019;--ad-color-teal-400:#80C9C0;--ad-color-teal-700:#246D66;--ad-color-blue-400:#A7C8E7;
+--ad-role-canvas:var(--ad-color-slate-950);--ad-role-surface:var(--ad-color-slate-900);--ad-role-surface-hover:var(--ad-color-slate-850);--ad-role-surface-pressed:var(--ad-color-slate-800);--ad-role-ink:var(--ad-color-slate-100);--ad-role-ink-secondary:var(--ad-color-slate-300);--ad-role-ink-muted:var(--ad-color-slate-400);--ad-role-line:var(--ad-color-slate-700);--ad-role-line-strong:var(--ad-color-slate-500);--ad-role-action:var(--ad-color-slate-100);--ad-role-action-hover:var(--ad-color-slate-300);--ad-role-action-ink:var(--ad-color-slate-950);--ad-role-focus:var(--ad-color-blue-400);
+--ad-font-display:"Montserrat","Helvetica Neue",Helvetica,Arial,sans-serif;--ad-font-sans:"Open Sans","Helvetica Neue",Helvetica,Arial,sans-serif;--ad-radius-xs:2px;--ad-time-normal:160ms;--ad-ease-standard:cubic-bezier(.2,0,0,1)}
+*{box-sizing:border-box;min-width:0}
+html,body{height:100%;margin:0;background:var(--ad-role-canvas)}
+body{color:var(--ad-role-ink);font:16px/1.45 var(--ad-font-sans);overflow:hidden;-webkit-tap-highlight-color:transparent;-webkit-text-size-adjust:100%}
+h1,h2{font-family:var(--ad-font-display);letter-spacing:-.025em;line-height:1.06;margin:0;text-wrap:balance}p{margin:0}a{color:var(--ad-color-blue-400)}
+button{font:600 16px/1.2 var(--ad-font-sans);color:inherit;background:var(--ad-role-surface);border:1px solid var(--ad-role-line-strong);border-radius:var(--ad-radius-xs);min-height:44px;padding:8px 14px;cursor:pointer;touch-action:manipulation;user-select:none;-webkit-user-select:none}
+button:hover{background:var(--ad-role-surface-hover)}button:active{background:var(--ad-role-surface-pressed)}
+button:focus-visible,summary:focus-visible{outline:2px solid var(--ad-role-focus);outline-offset:2px}
+button.go{background:var(--ad-role-action);color:var(--ad-role-action-ink);border-color:var(--ad-role-action)}button.go:hover{background:var(--ad-role-action-hover)}
+[hidden]{display:none!important}
+#app{position:relative;height:100%;height:100dvh;display:grid;grid-template-rows:minmax(0,1fr) auto auto;overflow:hidden}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+<div id="app">
+
+<style>
+#out{position:relative;overflow:hidden}
+#sea{position:absolute;inset:0;width:100%;height:100%;display:block}
+#hud{position:absolute;inset:0 0 auto;display:flex;gap:8px;align-items:flex-start;padding:10px 12px;justify-content:flex-end}
+#where{margin-right:auto;background:var(--ad-role-canvas);padding:5px 10px 6px;font-size:14px;line-height:1.3;color:var(--ad-role-ink-secondary);font-variant-numeric:tabular-nums}
+#where b{display:block;font:700 18px/1.2 var(--ad-font-display);letter-spacing:-.025em;color:var(--ad-role-ink)}
+#hud button{font-size:14px;padding:6px 10px;white-space:nowrap}
+#say{position:absolute;left:0;right:0;bottom:0;padding:10px 16px 8px;background:var(--ad-role-canvas);font-size:17px;line-height:1.4;text-align:center;text-wrap:balance;min-height:2.6em;display:grid;place-items:center}
+[data-view=title] #hud,[data-view=title] #say,[data-view=end] #hud,[data-view=end] #say{visibility:hidden}
+</style>
+<div id="out">
+<canvas id="sea" aria-hidden="true"></canvas>
+<header id="hud"><p id="where"><b>Night 1</b><span>Nothing out there</span></p><button type="button" id="mute">Sound on</button><button type="button" id="done">End watch</button></header>
+<p id="say" role="status"></p>
+</div>
+
+<style>
+#roll{display:block;width:100%;height:64px;background:var(--ad-role-canvas)}
+</style>
+<canvas id="roll" aria-hidden="true"></canvas>
+
+<style>
+#deck{background:var(--ad-color-slate-900);border-top:1px solid var(--ad-role-line);padding:0 max(8px,calc(50% - 360px)) 10px}
+#pipes{position:relative;display:grid;grid-template-columns:repeat(9,minmax(0,1fr));gap:4px;height:clamp(132px,23vh,200px);align-items:end;touch-action:none;cursor:pointer;padding-top:10px}
+#pipes button{position:relative;height:calc(100% - var(--i)*6.2%);min-height:0;padding:0;background:var(--ad-color-slate-800);border:1px solid var(--ad-color-slate-600);border-bottom-width:4px;overflow:hidden;pointer-events:none}
+#pipes i{position:absolute;inset:0;transform-origin:50% 100%;transform:scaleY(0);background:var(--ad-color-amber-400)}
+#pipes .you{border-color:var(--ad-color-amber-400)}
+#pipes .him{background:var(--ad-color-teal-400);border-color:var(--ad-color-teal-400)}
+#pipes b{position:absolute;left:0;right:0;top:8px;font:700 15px/1.15 var(--ad-font-display);color:var(--ad-color-teal-400);overflow-wrap:anywhere}
+#pipes .him b{color:var(--ad-role-canvas)}
+#pipes kbd{position:absolute;left:0;right:0;bottom:6px;font:600 14px/1 var(--ad-font-sans);color:var(--ad-role-ink-muted);display:none}
+#pipes .you kbd,#pipes .him kbd{color:var(--ad-role-canvas)}
+@media(hover:hover) and (pointer:fine){#pipes kbd{display:block}}
+@media(max-height:480px){#pipes{height:104px}#tips{display:none}#say{min-height:0;font-size:15px;padding-block:4px}}
+#tips{display:flex;justify-content:space-between;gap:12px;font-size:13px;color:var(--ad-role-ink-muted);padding-top:6px}
+</style>
+<div id="deck"><div id="pipes" role="group" aria-label="Foghorn, nine pipes from low to high"></div><p id="tips"><span>Low</span><span>Hold and slide. Higher up is louder.</span><span>High</span></p></div>
+
+<style>
+#veil{position:absolute;inset:0;z-index:5;overflow-y:auto;overscroll-behavior:contain;display:flex;flex-direction:column}
+#veil::before{content:"";flex:1 0 var(--gap,46vh)}
+#sheet{flex:none;background:var(--ad-role-canvas);border-top:1px solid var(--ad-role-line-strong);padding:20px 16px 24px}
+#sheet>*{max-width:600px;margin-inline:auto}
+#sheet h1{font-size:clamp(38px,11vw,60px);font-weight:700}
+#sheet h2{font-size:clamp(28px,8vw,38px);font-weight:700}
+.lead{font-size:18px;margin-top:10px!important}.sub{color:var(--ad-role-ink-secondary);margin-top:8px!important}
+#sheet .go{display:block;width:100%;min-height:56px;font-size:18px;margin-top:18px}
+.fine{font-size:14px;color:var(--ad-role-ink-muted);margin-top:10px!important}
+details{margin-top:18px!important;border-top:1px solid var(--ad-role-line);padding-top:4px}summary{min-height:44px;display:flex;align-items:center;cursor:pointer;font-weight:600;color:var(--ad-role-ink-secondary)}details p{font-size:15px;color:var(--ad-role-ink-secondary);padding-bottom:10px}
+#page{display:block;width:100%;height:auto;margin-top:16px;border:1px solid var(--ad-role-line)}
+.two{display:grid;grid-template-columns:repeat(auto-fit,minmax(180px,1fr));gap:8px;margin-top:10px!important}
+#msg{min-height:1.5em;font-size:14px;color:var(--ad-role-ink-secondary);margin-top:8px}
+</style>
+<div id="veil"><div id="sheet"></div></div>
+
+<style>
+#cinema{position:absolute;inset:0;z-index:8;background:var(--ad-role-canvas);display:grid;grid-template-rows:minmax(0,1fr) auto;justify-items:center}
+#film{max-width:100%;max-height:100%;min-height:0;display:block;margin:auto}
+#cinema p{width:100%;max-width:600px;display:flex;gap:12px;align-items:center;justify-content:space-between;padding:10px 16px;font-size:15px;color:var(--ad-role-ink-secondary)}
+</style>
+<div id="cinema" hidden><canvas id="film" width="720" height="1280"></canvas><p><span id="left"></span><button type="button" id="stop">Stop</button></p></div>
+</div>
+
+<script>
+{
+// @use random save
+// @local engine sound sea
+const $=id=>document.getElementById(id),app=$('app'),css=getComputedStyle(document.documentElement),tok=n=>css.getPropertyValue('--ad-color-'+n).trim();
+const C={white:tok('white'),a100:tok('amber-100'),a400:tok('amber-400'),a700:tok('amber-700'),a950:tok('amber-950'),t400:tok('teal-400'),t700:tok('teal-700')};for(const k of [100,300,400,500,600,700,800,850,900,925,950])C['s'+k]=tok('slate-'+k);
+const E=createEngine(hash),A=createSound(),sea=createSea($('sea'),C,hash),filmSea=document.createElement('canvas'),sea2=createSea(filmSea,C,hash),saver=createSaver();
+const KEY='colossal-claude:v1',KEYS='asdfghjkl',still=matchMedia('(prefers-reduced-motion:reduce)');
+const clamp=(x,a,b)=>Math.min(b,Math.max(a,x)),plural=(n,w)=>`${n} ${w}${n===1?'':'s'}`;
+let meta=E.newMeta(),sound=true;try{const s=JSON.parse(localStorage.getItem(KEY));if(s&&s.meta&&s.meta.v===1)meta=s.meta;if(s&&s.sound===false)sound=false}catch{}
+const keep=()=>{try{localStorage.setItem(KEY,JSON.stringify({meta,sound}))}catch{}};
+A.set(sound);
+
+// ---- the pipes ----
+$('pipes').innerHTML=Array.from({length:PIPES},(_,i)=>`<button type="button" style="--i:${i}" aria-label="Pipe ${i+1}${i===0?', lowest':i===PIPES-1?', highest':''}"><i></i><b></b><kbd>${KEYS[i].toUpperCase()}</kbd></button>`).join('');
+const pipe=[...$('pipes').children],fill=pipe.map(p=>p.firstChild),num=pipe.map(p=>p.children[1]);
+
+// ---- everything that happens, in one list ----
+// w: y the horn, h him, c how near he is, x he goes under. A live note, his
+// scheduled answers and the playback all pass through fire().
+let view='title',S=null,ev=[],queue=[],marks=[],blow={on:false,d:0,p:0},sing={on:false,d:0},seen=0,under=0,Y=A.horn(),H=A.him();
+function fire(e){
+  if(e.w==='c'){seen=e.c;A.near(e.c)}
+  else if(e.w==='x'){under=A.now()+3.2;A.splash(true);sea.poke(him.x,him.z,-1.6,.3);sea2.poke(him.x,him.z,-1.6,.3)}
+  else{
+    const v=e.w==='y'?Y:H,s=e.w==='y'?blow:sing,f=E.hz(S,e.d);
+    if(e.k==='off')v.off(e.t,e.cut);else if(e.w==='y')e.k==='on'?v.on(e.t,f,e.p):v.set(e.t,f,e.p);else e.k==='on'?v.on(e.t,f,wide(e.d),seen,him.x):v.set(e.t,f,wide(e.d));
+    const m=marks.findLast(m=>m.w===e.w&&m.t1===null);
+    if(e.k==='off'||!m||m.d!==e.d){if(m)m.t1=e.t;if(e.k!=='off')marks.push({w:e.w,d:e.d,t0:e.t,t1:null,p:e.p||0})}
+    s.on=e.k!=='off';s.d=e.d;if(e.w==='y')s.p=e.p;
+    if(marks.length>90)marks=marks.slice(-60);
+    paintPipes();
+  }
+  if(view==='watch')ev.push(e);
+}
+const wide=d=>clamp(.3+d*.075,.2,1);
+function paintPipes(){pipe.forEach((p,i)=>{const y=view==='watch'&&blow.on&&blow.d===i;p.classList.toggle('you',y);p.classList.toggle('him',view==='watch'&&!y&&sing.on&&E.fold(sing.d)===i);fill[i].style.transform=`scaleY(${y?.12+.88*blow.p:0})`})}
+
+// ---- your side ----
+let cur=[],cur0=0,note=null,finger=null,closeAt=0,replyAt=0,plan=null,quiet=0,lines=0,harm=2,joinAt=0,letAt=0,solo=0,leaving=0;
+function press(d,p){
+  if(view!=='watch'||leaving)return;A.start();const t=A.now();
+  if(plan||queue.length){const cut=plan&&!S.side;queue=[];plan=null;if(sing.on)fire({w:'h',k:'off',t,d:sing.d,cut:true});if(cut){S.cut++;say('You talked over him, and he stopped. Go on.')}}
+  replyAt=0;closeAt=0;if(!cur.length)cur0=t;
+  finger={d,p};note={d,s:t-cur0,l:0,p};fire({w:'y',k:'on',t,d,p});numbers([]);
+  if(S.side){harm=E.beside(S);if(sing.on){letAt=0;fire({w:'h',k:'set',t:t+.1,d:d+harm})}else joinAt=t+.17}
+}
+function slide(d,p){
+  if(!finger)return;const t=A.now();if(d===finger.d&&Math.abs(p-finger.p)<.02)return;
+  if(d!==finger.d){note.l=t-cur0-note.s;cur.push(note);note={d,s:t-cur0,l:0,p};if(S.side&&sing.on)fire({w:'h',k:'set',t:t+.13,d:d+harm})}
+  note.p=Math.max(note.p,p);finger={d,p};fire({w:'y',k:'set',t,d,p});
+}
+function release(){
+  if(!finger)return;const t=A.now();note.l=Math.max(.06,t-cur0-note.s);cur.push(note);fire({w:'y',k:'off',t,d:finger.d});finger=note=null;closeAt=t+(S.side?1.5:1.05);quiet=t;joinAt=0;
+  if(S.side&&sing.on){fire({w:'h',k:'set',t:t+.18,d:E.home(sing.d)});letAt=t+1.15}
+}
+const pt=e=>{const r=$('pipes').getBoundingClientRect();return[clamp(Math.floor((e.clientX-r.left)/r.width*PIPES),0,PIPES-1),clamp(1.06-(e.clientY-r.top-6)/(r.height-12),0.05,1)]};
+let ptr=null;
+$('pipes').addEventListener('pointerdown',e=>{if(ptr!==null||e.button)return;e.preventDefault();ptr=e.pointerId;try{$('pipes').setPointerCapture(ptr)}catch{}press(...pt(e))});
+$('pipes').addEventListener('pointermove',e=>{if(e.pointerId===ptr)slide(...pt(e))});
+for(const k of ['pointerup','pointercancel','lostpointercapture'])$('pipes').addEventListener(k,e=>{if(e.pointerId===ptr){ptr=null;release()}});
+$('pipes').addEventListener('contextmenu',e=>e.preventDefault());
+let held='';
+addEventListener('keydown',e=>{if(e.repeat||e.ctrlKey||e.metaKey||e.altKey||view!=='watch')return;const k=e.key.toLowerCase();let d=KEYS.indexOf(k);if(k.length>1||d<0)d=(k===' '||k==='enter')?pipe.indexOf(document.activeElement):-1;if(e.key==='Shift'&&finger)return slide(finger.d,1);if(d<0)return;e.preventDefault();held=e.code;const p=e.shiftKey?1:.45;finger?slide(d,p):press(d,p)});
+addEventListener('keyup',e=>{if(e.key==='Shift'&&finger&&held)slide(finger.d,.45);if(e.code===held){held='';release()}});
+addEventListener('blur',()=>{held='';ptr=null;release()});
+
+// ---- his side ----
+const WHY={first:'',same:'Same call again. He drifted off a little.',one:'One note doesn\'t give him much.',ramble:'That was a lot at once.',exact:'You copied him exactly. He came closer.',answer:'You answered him. He came closer.',built:'He half knew that one. He came closer.',new:'That was new to him. A little closer.',loud:'Too loud, too near. He went under.'};
+const WAY={tail:'He gave you back the end of it.',copy:'He sent it back with a new ending.',flip:'He turned it upside down.',back:'He sang it backwards.',graft:'He joined it to your call number {n}.',kept:'That\'s your call from night {n}. He kept it.',own:'That one is his own.'};
+function say(t){if($('say').textContent!==t)$('say').textContent=t}
+function numbers(notes){num.forEach((b,i)=>{b.textContent=notes.map((n,k)=>n.d===i?k+1:0).filter(Boolean).join(' ')})}
+function sendBack(r,t,text){
+  let gapless=null;queue=[];
+  r.notes.forEach((n,i)=>{const at=t+n.s,next=r.notes[i+1];if(gapless===null)queue.push({w:'h',k:'on',t:at,d:n.d});else queue.push({w:'h',k:'set',t:at,d:n.d});gapless=next&&next.s-n.s-n.l<.16?1:null;if(!gapless)queue.push({w:'h',k:'off',t:at+n.l,d:n.d})});
+  plan={at:t,end:t+E.ends(r.notes)+.5,notes:r.notes,text,told:false};
+}
+const wayText=r=>(r.whole&&r.way==='tail'?'He gave it back to you.':WAY[r.way]).replace('{n}',r.from);
+function closeCall(t){
+  let notes=cur.filter(n=>n.l>.075);if(!notes.length)notes=cur.slice(0,1);const z=notes[0].s;notes=notes.map(n=>({d:n.d,s:n.s-z,l:n.l,p:n.p}));cur=[];
+  const r=E.hear(S,notes);fire({w:'c',t,c:S.c});where();
+  if(r.why==='loud'){fire({w:'x',t});say(WHY.loud+' Give him a softer one.');replyAt=0;quiet=t;return}
+  if(r.arrived){A.splash(false);say('He came right up to the ship. Play, and he\'ll sing with you.');replyAt=t+2.2;arrive=true;return}
+  if(S.side&&++solo%2)return;
+  why=WHY[r.why];replyAt=t+.25+1.1*(1-S.c);
+}
+let why='',arrive=false;
+function answer(t){replyAt=0;const r=E.reply(S);sendBack(r,t,S.side?(arrive?'He came right up to the ship. Play, and he\'ll sing with you.':wayText(r)):r&&S.calls.length===1?'Something answered.':`${why} ${wayText(r)}`.trim());arrive=false}
+function where(){const y=E.yards(S.c);$('where').innerHTML=`<b>Night ${S.night}</b><span>${S.side?'Alongside':S.calls.length||S.c?`${y} yards off`:'Nothing out there'}</span>`}
+
+function turn(t){
+  while(queue.length&&queue[0].t<t+.1)fire(queue.shift());
+  if(view!=='watch')return;
+  if(plan&&!plan.told&&t>=plan.at-.05){plan.told=true;say(plan.text)}
+  if(plan&&t>plan.end){numbers(plan.notes);plan=null;quiet=t;lines++;
+    if(meta.nights===0&&!S.side){if(S.calls.length===1)say(S.calls[0].notes.length<3?'Now send him three or four notes. Then stop and listen.':'Now play his back to him, but change something.');else if(S.calls.length===2)say('The numbers show what he sang. Answer it, but change something.')}}
+  if(joinAt&&t>joinAt&&finger){joinAt=0;S.sang++;fire({w:'h',k:'on',t:t+.02,d:finger.d+harm});if(S.sang===1)say('He\'s singing with you.');if(S.sang===6)say('Stay as long as you like. If you go quiet, he\'ll leave.')}
+  if(letAt&&t>letAt){letAt=0;if(sing.on)fire({w:'h',k:'off',t,d:sing.d})}
+  if(closeAt&&t>closeAt&&!finger){closeAt=0;closeCall(t)}
+  if(replyAt&&t>replyAt&&!finger)answer(t+.12);
+  if(leaving){if(t>leaving)endWatch();return}
+  if(!finger&&!plan&&!replyAt&&!closeAt&&!cur.length){
+    if(S.side){if(t-quiet>22){leaving=t+6;fire({w:'c',t,c:.42});say('He\'s heading back out.')}}
+    else if(t-quiet>(S.calls.length?17:meta.nights?6:13)){const r=E.open(S);if(!S.c){S.c=.16;fire({w:'c',t,c:S.c});where()}sendBack(r,t+.3,(S.calls.length?'':'He went first. ')+wayText(r));quiet=t}
+  }
+}
+
+// ---- where he is and how he holds himself ----
+const him={x:1.2,z:6.5,rise:0,hump:0,open:0,lift:0,look:-1,sway:0};let clock=0,sideOf=1;
+const pull=(k,to,rate,dt)=>{him[k]+=(to-him[k])*(1-Math.exp(-rate*dt))};
+function swim(dt){
+  clock+=dt;const poster=view==='title',c=poster?.86:seen,down=A.now()<under;
+  const z=poster?2.05:c>=1?1.52:7.2-5.1*Math.pow(c,.85),wander=Math.sin(clock*.13)*1.7*Math.pow(1-c,1.1);
+  pull('z',z,.7,dt);pull('x',poster?.46:sideOf*(.33+.4*(1-c))+wander,.6,dt);
+  const up=poster?.95:down||c<.5?0:c<.74?(sing.on?.72:.42):c<1?(sing.on?1:.86):1;
+  pull('rise',up,down?5:1.3,dt);pull('hump',poster?.9:down?0:c<.14?0:c<.3?(sing.on?.4:0):.9,down?5:1.1,dt);
+  pull('open',sing.on?wide(sing.d)*.95:0,sing.on?9:5,dt);pull('lift',sing.on?clamp(sing.d/8,0,1.3):0,4,dt);pull('sway',Math.sin(clock*.7)+(sing.on?Math.sin(clock*2.1)*.6:0),3,dt);
+  if(him.rise<.1||c<.6)him.look=him.x>0?-1:1;
+}
+const lamp=()=>{if(still.matches)return 1;const q=clock%10,e=(a,b)=>{const x=clamp((q-a)/(b-a),0,1);return x*x*(3-2*x)};return 1-.74*(e(7.4,8)-e(9.4,10))};
+const scene=()=>({lamp:lamp(),drift:still.matches?0:clock*.25,him,vis:clamp(1.18-(him.z-1.4)*.165,.12,1),horn:{on:blow.on,f:blow.d/8,p:blow.p},sing:{on:sing.on,f:clamp(sing.d/8,0,1.3)}});
+
+// ---- the paper roll ----
+const roll=$('roll'),rx=roll.getContext('2d');
+function bars(x,list,X,Yy,h,t0,t1){for(const m of list){const a=X(Math.max(t0,m.t0)),b=X(Math.min(t1,m.t1===null?t1:m.t1));if(b<=a||m.t0>t1||(m.t1!==null&&m.t1<t0))continue;x.fillStyle=m.w==='y'?C.a400:C.t400;const tall=h*(m.w==='y'?.7+.6*m.p:1);x.fillRect(a,Yy(clamp(m.d,-1,12))-tall/2,Math.max(2,b-a-1),tall)}}
+function drawRoll(x,w,h,t,span){x.fillStyle=C.s950;x.fillRect(0,0,w,h);x.fillStyle=C.s850;for(let i=0;i<PIPES;i++)x.fillRect(0,h-8-(i+.5)*(h-14)/11,w,1);const X=q=>w*.94-(t-q)*w*.94/span;bars(x,marks,X,d=>h-8-(d+.5)*(h-14)/11,Math.max(4,h/14),t-span,t);x.fillStyle=C.s500;x.fillRect(w*.94,4,1,h-8)}
+
+// ---- the log page ----
+function segments(list){const out=[],open={};for(const e of [...list].sort((a,b)=>a.t-b.t)){if(e.w!=='y'&&e.w!=='h')continue;const m=open[e.w];if(m&&e.k!=='off'&&m.d===e.d)continue;if(m){m.t1=Math.max(m.t0+.03,e.t);open[e.w]=null}if(e.k!=='off')out.push(open[e.w]={w:e.w,d:e.d,t0:e.t,t1:null,p:e.p||0})}return out.map(m=>m.t1===null?{...m,t1:m.t0+.5}:m)}
+// The night with its long silences cut down. Keeps the last three minutes.
+function tighten(list){
+  const seg=segments(list);if(!seg.length)return{list:[],end:0};const busy=seg.map(m=>[m.t0,m.t1]).sort((a,b)=>a[0]-b[0]),cuts=[];let e=busy[0][0]-.6,lost=e;cuts.push([-1e9,e,lost]);
+  for(const[a,b]of busy){if(a-e>1.5){lost+=a-e-1.5;cuts.push([e+1.5,a,lost])}e=Math.max(e,b)}
+  const map=t=>{let off=cuts[0][2];for(const[a,b,l]of cuts){if(t>=b)off=l;else if(t>a)return Math.max(0,b-l)}return t-off};
+  let out=list.map(x=>({...x,t:Math.max(0,map(x.t))})).sort((a,b)=>a.t-b.t),end=map(e);
+  if(end>180){const z=end-180,c=out.filter(x=>x.w==='c'&&x.t<z).pop();out=out.filter(x=>x.t>=z).map(x=>({...x,t:x.t-z}));if(c)out.unshift({...c,t:0});end=180}
+  return{list:out,end};
+}
+const result=()=>S.side?'He came alongside.':S.best>LINES.head?'He put his head up.':S.best>LINES.shape?'You saw him in the fog.':S.best>LINES.stir?'Something moved in the fog.':'Something answered.';
+function drawPage(cv){
+  const w=cv.width=1080,h=cv.height=1350,x=cv.getContext('2d'),n=tighten(ev),seg=segments(n.list);x.fillStyle=C.s950;x.fillRect(0,0,w,h);
+  x.fillStyle=C.s100;x.font='700 62px Montserrat,Helvetica,Arial,sans-serif';x.fillText(`Night ${S.night}`,64,122);x.font='400 34px "Open Sans",Helvetica,Arial,sans-serif';x.fillStyle=C.s300;x.fillText(`Columbia River lightship. ${result()}`,64,176);
+  const rows=clamp(Math.ceil(n.end/12),1,8),span=Math.max(12,n.end/rows),top=236,rh=(h-top-118)/Math.max(rows,4);
+  for(let r=0;r<rows;r++){const y=top+r*rh,t0=r*span;x.fillStyle=C.s800;x.fillRect(64,y+rh-22,w-128,2);bars(x,seg,q=>64+(q-t0)/span*(w-128),d=>y+rh-36-(d+1)*(rh-58)/12,clamp(rh/14,7,13),t0,t0+span)}
+  x.font='600 30px "Open Sans",Helvetica,Arial,sans-serif';x.fillStyle=C.a400;x.fillText('The horn',64,h-58);x.fillStyle=C.t400;x.fillText('Him',220,h-58);x.fillStyle=C.s400;x.textAlign='right';x.fillText('Colossal Claude',w-64,h-58);x.textAlign='left';
+}
+
+// ---- playing it back, and filming it ----
+let reel=null;
+const mime=()=>['video/mp4;codecs=avc1.42E01F,mp4a.40.2','video/mp4','video/webm;codecs=vp9,opus','video/webm;codecs=vp8,opus','video/webm'].find(m=>window.MediaRecorder&&MediaRecorder.isTypeSupported(m));
+function playBack(){
+  A.start();const n=tighten(ev);if(!n.end)return;view='replay';app.dataset.view=view;marks=[];seen=0;under=0;blow.on=sing.on=false;clock=0;Object.assign(him,{z:7,rise:0,hump:0,open:0,x:sideOf*.7});sea2.calm();
+  const t0=A.now()+.7;queue=n.list.map(e=>({...e,t:e.t+t0}));$('cinema').hidden=false;reel={t0,end:t0+n.end+3.2,parts:[],rec:null,type:''};
+  const type=mime(),film=$('film');
+  if(type&&film.captureStream&&A.stream)try{const st=film.captureStream(30);for(const a of A.stream.getAudioTracks())st.addTrack(a);const rec=new MediaRecorder(st,{mimeType:type,videoBitsPerSecond:5e6,audioBitsPerSecond:16e4}),mine=reel;rec.ondataavailable=e=>{if(e.data.size)mine.parts.push(e.data)};rec.onstop=()=>{st.getVideoTracks().forEach(a=>a.stop());if(mine.kill)return;video=new Blob(mine.parts,{type:type.split(';')[0]});if(view==='end')endSheet()};rec.start(1000);reel.rec=rec;reel.type=type}catch{reel.rec=null}
+  $('stop').focus();
+}
+let video=null;
+function stopBack(kill){if(!reel)return;const r=reel;reel=null;r.kill=kill;queue=[];const t=A.now();if(blow.on)fire({w:'y',k:'off',t,d:blow.d});if(sing.on)fire({w:'h',k:'off',t,d:sing.d});view='end';app.dataset.view=view;$('cinema').hidden=true;if(r.rec&&r.rec.state!=='inactive')r.rec.stop();endSheet();if(kill)$('msg').textContent='Stopped. Nothing was recorded.';else if(!r.rec)$('msg').textContent='This browser can play it back but can\'t record video.'}
+const fx=$('film').getContext('2d',{alpha:false});
+function drawFilm(t){
+  fx.drawImage(filmSea,0,0);fx.save();fx.translate(0,1090);drawRoll(fx,720,120,t,9);fx.restore();fx.fillStyle=C.s950;fx.fillRect(0,1210,720,70);
+  fx.font='600 24px "Open Sans",Helvetica,Arial,sans-serif';fx.textAlign='left';fx.fillStyle=C.a400;fx.fillText('The horn',28,1250);fx.fillStyle=C.t400;fx.fillText('Him',146,1250);fx.fillStyle=C.s400;fx.textAlign='right';fx.fillText('Colossal Claude',692,1250);
+  const left=Math.max(0,Math.ceil(reel.end-t));$('left').textContent=`${reel.rec?'Recording':'Playing'}. ${left} seconds left. Keep this open.`;
+}
+$('stop').onclick=()=>stopBack(true);
+
+// ---- the sheets ----
+const STORY=`<details><summary>The real one</summary><p>In March 1934, crews working the Columbia River lightship told newspapers they had seen a long creature with a thin neck and a head like a horse's. Nobody has shown what it was. By 1967 a Portland paper was calling it Colossal Claude. The singing is our idea.</p><p><a href="https://www.oregonencyclopedia.org/articles/sea-serpent-lore/">Sea serpent lore, Oregon Encyclopedia</a></p></details>`;
+function sheet(html,gap){$('sheet').innerHTML=html;$('veil').style.setProperty('--gap',gap);$('veil').hidden=false;$('veil').scrollTop=0}
+function title(){
+  view='title';app.dataset.view=view;numbers([]);video=null;const back=meta.nights>0;
+  sheet(`<h1>Colossal Claude</h1><p class="lead">You have the foghorn on the Columbia River lightship. Something out past the bar keeps answering it.</p><p class="sub">${back?`He remembers ${plural(meta.kept.length,'call')} of yours.${meta.visits?` He has come alongside ${meta.visits===1?'once':meta.visits+' times'}.`:''}`:'Play a few notes, then stop and listen. He learns your calls, changes them and sings them back. Answer him well and he comes closer.'}</p><button type="button" class="go" id="go">${back?`Start night ${meta.nights+1}`:'Start the watch'}</button><p class="fine">Turn your sound on. iPhones mute this in silent mode.</p>${STORY}`,'48vh');
+  $('go').onclick=watch;
+}
+function watch(){
+  A.start();S=E.newNight(meta,(Math.random()*2**31)|0);sideOf=S.seed%2?1:-1;ev=[];queue=[];marks=[];cur=[];finger=note=plan=null;closeAt=replyAt=joinAt=letAt=leaving=under=0;solo=0;arrive=false;seen=0;video=null;blow.on=sing.on=false;
+  view='watch';app.dataset.view=view;$('veil').hidden=true;A.key(E.hz(S,0));fire({w:'c',t:A.now(),c:0});quiet=A.now();where();numbers([]);paintPipes();say(meta.nights?'Sound the horn, or wait for him.':'Hold a pipe to sound the horn. Then let go and listen.');
+}
+function endWatch(){
+  release();const t=A.now();queue=[];plan=null;leaving=0;closeAt=replyAt=letAt=joinAt=0;if(sing.on)fire({w:'h',k:'off',t,d:sing.d});
+  if(!S.calls.length)return title();
+  meta=E.finish(meta,S);keep();view='end';app.dataset.view=view;A.near(.2);seen=Math.min(seen,.7);endSheet();
+}
+function endSheet(){
+  const n=S.calls.length,k=S.top;
+  sheet(`<h2>${result()}</h2><p class="sub">You made ${plural(n,'call')}${S.side?`, and he sang with you ${S.sang===1?'once':S.sang+' times'}`:`. The nearest he came was ${E.yards(S.best)} yards`}.${k?' He kept one of your calls, and he may open another night with it.':''}</p><canvas id="page" role="img" aria-label="The night's calls drawn as bars: amber for the horn, teal for him"></canvas><button type="button" class="go" id="again">Start night ${meta.nights+1}</button><div class="two">${video?'<button type="button" id="keepv">Save the video</button>':'<button type="button" id="film1">Play it back and record it</button>'}<button type="button" id="keepp">Save the log page</button></div><p id="msg" role="status"></p>${STORY}`,'22vh');
+  drawPage($('page'));if(document.fonts&&document.fonts.ready)document.fonts.ready.then(()=>{if($('page'))drawPage($('page'))});
+  $('again').onclick=watch;const tell=m=>{if($('msg'))$('msg').textContent=m};
+  $('keepp').onclick=()=>$('page').toBlob(async b=>tell(await saver.save(`colossal-claude-night-${S.night}.png`,b)),'image/png');
+  if(video)$('keepv').onclick=async()=>{const m=await saver.save(`colossal-claude-night-${S.night}.${video.type.includes('mp4')?'mp4':'webm'}`,video);tell(m.replace(/ Long-press.*/,''))};else $('film1').onclick=playBack;
+}
+$('done').onclick=endWatch;
+const muteText=()=>{$('mute').textContent=sound?'Sound on':'Sound off';$('mute').setAttribute('aria-pressed',String(sound))};
+$('mute').onclick=()=>{sound=!sound;A.set(sound);muteText();keep()};muteText();
+
+// ---- the loop ----
+let size='';
+function layout(){const r=$('out').getBoundingClientRect(),q=$('roll').getBoundingClientRect(),d=Math.min(2,devicePixelRatio||1),key=[r.width,r.height,d].join();if(!r.width||r.height<40||key===size)return;size=key;sea.place(r.width,r.height,d);roll.width=Math.round(q.width*d);roll.height=Math.round(q.height*d);rx.setTransform(d,0,0,d,0,0)}
+new ResizeObserver(layout).observe($('out'));
+filmSea.width=720;filmSea.height=1090;sea2.place(720,1090,1);
+let prev=0;
+function loop(ms){
+  requestAnimationFrame(loop);if(ms-prev<30)return;const dt=Math.min(.08,(ms-prev)/1000);prev=ms;const t=A.now();
+  turn(t);swim(dt);
+  if(view==='replay'){if(reel&&t>reel.end)stopBack(false);if(reel){sea2.frame(dt,scene());drawFilm(t)}}
+  else{sea.frame(dt,scene());if(view==='watch'){drawRoll(rx,roll.width/(Math.min(2,devicePixelRatio||1)),64,t,13);if(A.live)A.buoy(E.hz(S,5))}}
+}
+document.addEventListener('visibilitychange',()=>{if(document.hidden){held='';ptr=null;release();if(reel)stopBack(true);A.hush()}else A.wake()});
+layout();him.z=2.05;him.x=.46;him.rise=.95;him.hump=.9;title();requestAnimationFrame(loop);
+}
+</script>
+</body>
+</html>
